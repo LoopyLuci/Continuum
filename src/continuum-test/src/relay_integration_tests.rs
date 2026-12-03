@@ -99,7 +99,6 @@ fn test_intent_message_text_roundtrip() {
     // For now, just verify the type exists and can be referenced
     use continuum_transport::types::IntentMessage;
     let _msg: Option<IntentMessage> = None;
-    assert!(true);
 }
 
 #[test]

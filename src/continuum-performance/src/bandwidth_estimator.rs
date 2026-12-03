@@ -16,6 +16,12 @@ pub struct BandwidthEstimator {
     max_window_duration: Duration,
 }
 
+impl Default for BandwidthEstimator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BandwidthEstimator {
     pub fn new() -> Self {
         Self {

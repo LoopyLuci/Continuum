@@ -84,6 +84,12 @@ pub struct SessionStore {
     sessions: Arc<RwLock<HashMap<String, Session>>>,
 }
 
+impl Default for SessionStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SessionStore {
     pub fn new() -> Self {
         Self {
@@ -108,15 +114,22 @@ impl SessionStore {
     }
 
     /// Join an existing session
-    pub async fn join(&self, session_id: &str, viewer: SessionPeer) -> continuum_core::ContinuumResult<()> {
+    pub async fn join(
+        &self,
+        session_id: &str,
+        viewer: SessionPeer,
+    ) -> continuum_core::ContinuumResult<()> {
         let mut sessions = self.sessions.write().await;
-        let session = sessions.get_mut(session_id)
+        let session = sessions
+            .get_mut(session_id)
             .ok_or_else(|| continuum_core::ContinuumError::Internal("Session not found".into()))?;
-        
+
         if session.viewers.len() >= session.capabilities.max_viewers {
-            return Err(continuum_core::ContinuumError::NotSupported("Session is full".into()));
+            return Err(continuum_core::ContinuumError::NotSupported(
+                "Session is full".into(),
+            ));
         }
-        
+
         session.viewers.push(viewer);
         if session.state == SessionState::WaitingForPeer {
             session.state = SessionState::Active;
@@ -142,7 +155,9 @@ impl SessionStore {
 
     /// List all active sessions
     pub async fn list_active(&self) -> Vec<Session> {
-        self.sessions.read().await
+        self.sessions
+            .read()
+            .await
             .values()
             .filter(|s| s.state == SessionState::Active)
             .cloned()
@@ -168,7 +183,7 @@ mod tests {
         let store = SessionStore::new();
         let host = create_test_peer("host");
         let id = store.create(host, "code123".to_string()).await;
-        
+
         let session = store.get(&id).await.unwrap();
         assert_eq!(session.pairing_code, "code123");
         assert_eq!(session.state, SessionState::WaitingForPeer);
@@ -179,10 +194,10 @@ mod tests {
         let store = SessionStore::new();
         let host = create_test_peer("host");
         let id = store.create(host, "code123".to_string()).await;
-        
+
         let viewer = create_test_peer("viewer");
         store.join(&id, viewer).await.unwrap();
-        
+
         let session = store.get(&id).await.unwrap();
         assert_eq!(session.viewers.len(), 1);
         assert_eq!(session.state, SessionState::Active);
@@ -193,7 +208,7 @@ mod tests {
         let store = SessionStore::new();
         let host = create_test_peer("host");
         store.create(host, "code123".to_string()).await;
-        
+
         let session = store.find_by_code("code123").await;
         assert!(session.is_some());
         assert_eq!(session.unwrap().pairing_code, "code123");
@@ -204,7 +219,7 @@ mod tests {
         let store = SessionStore::new();
         let host = create_test_peer("host");
         let id = store.create(host, "code123".to_string()).await;
-        
+
         store.close(&id).await;
         assert!(store.get(&id).await.is_none());
     }

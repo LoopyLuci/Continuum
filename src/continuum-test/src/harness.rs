@@ -37,13 +37,12 @@ impl TestHarness {
 
         let pairing_code = format!("test-{}", rand::random::<u32>());
 
+        // Find the server binary at runtime
+        let server_binary = find_server_binary();
+
         let server_result = timeout(SERVER_START_TIMEOUT, async {
-            let process = std::process::Command::new("cargo")
+            let process = std::process::Command::new(server_binary)
                 .args([
-                    "run",
-                    "-p",
-                    "continuum-server",
-                    "--",
                     "--listen",
                     addr,
                     "--pairing-code",
@@ -57,7 +56,23 @@ impl TestHarness {
 
             match process {
                 Ok(child) => {
-                    tokio::time::sleep(Duration::from_secs(3)).await;
+                    // Wait for server to be ready by polling health endpoint
+                    let health_url = "http://127.0.0.1:9091/health";
+                    let client = reqwest::Client::builder()
+                        .timeout(Duration::from_secs(2))
+                        .build()
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+
+                    for _ in 0..30 {
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        if let Ok(resp) = client.get(health_url).send().await {
+                            if resp.status().is_success() {
+                                return Ok(child);
+                            }
+                        }
+                    }
+                    // Even if health check didn't respond, server might still be starting
+                    tokio::time::sleep(Duration::from_secs(1)).await;
                     Ok(child)
                 }
                 Err(e) => Err(e),
@@ -372,4 +387,49 @@ impl Default for TestHarness {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Find the continuum-server binary at runtime
+pub fn find_server_binary() -> std::path::PathBuf {
+    // Look in the same directory as the current executable
+    if let Ok(current_exe) = std::env::current_exe() {
+        if let Some(exe_dir) = current_exe.parent() {
+            let binary_name = if cfg!(windows) {
+                "continuum-server.exe"
+            } else {
+                "continuum-server"
+            };
+
+            // Check same directory as test binary
+            let same_dir = exe_dir.join(binary_name);
+            if same_dir.exists() {
+                return same_dir;
+            }
+
+            // Check sibling release/debug directories
+            for profile in &["release", "debug"] {
+                let sibling = exe_dir.join(profile).join(binary_name);
+                if sibling.exists() {
+                    return sibling;
+                }
+            }
+
+            // Check target/ directory (when running from target/debug or target/release)
+            if let Some(target_dir) = exe_dir.parent() {
+                for profile in &["release", "debug"] {
+                    let target_sibling = target_dir.join(profile).join(binary_name);
+                    if target_sibling.exists() {
+                        return target_sibling;
+                    }
+                }
+            }
+        }
+    }
+
+    // Fallback: just use the name and hope it's in PATH
+    std::path::PathBuf::from(if cfg!(windows) {
+        "continuum-server.exe"
+    } else {
+        "continuum-server"
+    })
 }

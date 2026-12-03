@@ -27,7 +27,7 @@ fn test_resume_token_basic_lifecycle() {
     assert_eq!(data.session_id, "session-1");
 
     tokens.remove(&token);
-    assert!(tokens.get(&token).is_none());
+    assert!(!tokens.contains_key(&token));
 }
 
 #[test]

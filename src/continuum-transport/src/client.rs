@@ -295,6 +295,60 @@ pub async fn pair_connection(
     }
 }
 
+pub async fn pair_connection_did(
+    conn: &Connection,
+    client_name: &str,
+) -> Result<(DidPairingResponse, Option<[u8; 32]>)> {
+    let (mut send, mut recv) = conn.open_bi().await?;
+    send.write_all(&(ApqStreamType::Intent as u32).to_be_bytes())
+        .await?;
+
+    // Use DID handshake for identity-based pairing
+    let mut did_client = continuum_security::DidHandshake::new(client_name.as_bytes());
+    let init = did_client.initiate();
+
+    let did_message = DidPairingMessage {
+        did_doc: DidDocumentData {
+            did: init.did_doc.did,
+            public_key: init.did_doc.public_key,
+            created: init.did_doc.created,
+            proof: init.did_doc.proof,
+        },
+        ephemeral_public: init.ephemeral_public,
+        nonce: init.nonce,
+    };
+
+    let message = IntentMessage::DidPairing(did_message);
+    let payload = serde_json::to_vec(&message)?;
+    send.write_all(&(payload.len() as u32).to_be_bytes())
+        .await?;
+    send.write_all(&payload).await?;
+
+    let response = read_intent_response(&mut recv).await?;
+    match response {
+        IntentResponse::DidPairingResponse(did_response) => {
+            // Verify the response and complete the handshake
+            let handshake_response = continuum_security::HandshakeResponse {
+                did_doc: continuum_security::DidDocument {
+                    did: did_response.did_doc.did.clone(),
+                    public_key: did_response.did_doc.public_key.clone(),
+                    created: did_response.did_doc.created.clone(),
+                    proof: did_response.did_doc.proof.clone(),
+                },
+                ephemeral_public: did_response.ephemeral_public.clone(),
+                nonce: did_response.nonce.clone(),
+                proof: did_response.proof.clone(),
+            };
+
+            let shared_secret = did_client.finalize(&handshake_response)?;
+            tracing::info!("DID handshake complete — identity verified");
+            Ok((did_response, Some(shared_secret)))
+        }
+        IntentResponse::Error(err) => Err(anyhow::anyhow!("DID pairing error: {}", err)),
+        _ => Err(anyhow::anyhow!("Unexpected DID pairing response")),
+    }
+}
+
 pub async fn send_input_event(conn: &Connection, event: RemoteInputEvent) -> Result<()> {
     let (mut send, _recv) = conn.open_bi().await?;
     send.write_all(&(ApqStreamType::Intent as u32).to_be_bytes())
@@ -619,11 +673,7 @@ pub async fn maintain_connection(
                         audio_send
                             .write_all(&(ApqStreamType::Audio as u32).to_be_bytes())
                             .await?;
-                        // Only the `audio` feature consumes decoded frames;
-                        // without it the reader still drains the stream so the
-                        // server is not left writing into a full window.
-                        #[cfg(feature = "audio")]
-                        let audio_tx = event_tx.clone();
+                        let _audio_tx = event_tx.clone();
                         tokio::spawn(async move {
                             loop {
                                 let mut len_buf = [0u8; 4];

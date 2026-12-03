@@ -8,10 +8,12 @@
 //   3. Frames flow from server to client
 //   4. Input events can be sent
 //   5. Disconnect/reconnect works
+//   6. Session resume works
 // =================================================================
 
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
+use tokio::time::timeout;
 
 const SERVER_ADDR: &str = "127.0.0.1:4480";
 const HEALTH_URL: &str = "http://127.0.0.1:9091/health";
@@ -52,7 +54,13 @@ pub async fn run_two_instance_test() -> Vec<TestReport> {
     // Phase 5: Verify frame streaming
     reports.push(test_frame_streaming().await);
 
-    // Phase 6: Test disconnect
+    // Phase 6: Test session resume
+    reports.push(test_session_resume().await);
+
+    // Phase 7: Test clipboard sync
+    reports.push(test_clipboard_sync().await);
+
+    // Phase 8: Test disconnect
     reports.push(test_disconnect().await);
 
     // Summary
@@ -95,18 +103,18 @@ async fn test_server_start() -> TestReport {
     // Kill any existing servers on our test port
     kill_port(4480);
 
-    let result = std::process::Command::new("cargo")
+    // Find the server binary at runtime
+    let server_binary = crate::harness::find_server_binary();
+
+    let result = std::process::Command::new(server_binary)
         .args([
-            "run",
-            "-p",
-            "continuum-server",
-            "--",
             "--listen",
             SERVER_ADDR,
+            "--pairing-code",
+            "continuum",
             "--log-level",
             "error",
         ])
-        .current_dir("Z:\\Projects\\Continuum")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
@@ -370,6 +378,176 @@ async fn test_frame_streaming() -> TestReport {
     }
 }
 
+async fn test_session_resume() -> TestReport {
+    let start = Instant::now();
+
+    // First, connect and pair to get a resume token
+    let config = continuum_transport::ClientConfig {
+        server_addr: SERVER_ADDR.parse().unwrap(),
+        pairing_code: "continuum".to_string(),
+        auto_reconnect: false,
+        ..Default::default()
+    };
+
+    match timeout(Duration::from_secs(10), async {
+        let conn = continuum_transport::client::connect_to_server(&config).await?;
+        let (client_secret, _client_public) = continuum_security::generate_dh_keypair();
+        let (pair, _shared_secret) = continuum_transport::client::pair_connection(
+            &conn.connection,
+            "continuum",
+            "test-client",
+            &client_secret,
+        )
+        .await?;
+
+        if !pair.accepted {
+            return Err(anyhow::anyhow!("Pairing rejected"));
+        }
+
+        let resume_token = pair
+            .resume_token
+            .ok_or_else(|| anyhow::anyhow!("No resume token"))?;
+        Ok::<_, anyhow::Error>(resume_token)
+    })
+    .await
+    {
+        Ok(Ok(resume_token)) => {
+            // Now try to resume with the token
+            match timeout(Duration::from_secs(5), async {
+                let resume_config = continuum_transport::ClientConfig {
+                    server_addr: SERVER_ADDR.parse().unwrap(),
+                    pairing_code: "continuum".to_string(),
+                    auto_reconnect: false,
+                    ..Default::default()
+                };
+                let conn = continuum_transport::client::connect_to_server(&resume_config).await?;
+                let (result, resumed) = continuum_transport::client::try_resume_connection(
+                    &conn.connection,
+                    &resume_token,
+                    "test-client",
+                )
+                .await?;
+                Ok::<_, anyhow::Error>((result, resumed))
+            })
+            .await
+            {
+                Ok(Ok((result, resumed))) => {
+                    let elapsed = start.elapsed().as_millis() as u64;
+                    if resumed {
+                        TestReport {
+                            name: "session-resume".into(),
+                            status: TestStatus::Pass,
+                            duration_ms: elapsed,
+                            details: format!("Session resumed in {}ms", elapsed),
+                            metrics: vec![("resume_ms".into(), elapsed.to_string())],
+                        }
+                    } else {
+                        TestReport {
+                            name: "session-resume".into(),
+                            status: TestStatus::Failed,
+                            duration_ms: elapsed,
+                            details: format!("Resume rejected: {}", result.message),
+                            metrics: vec![],
+                        }
+                    }
+                }
+                Ok(Err(e)) => TestReport {
+                    name: "session-resume".into(),
+                    status: TestStatus::Failed,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    details: format!("Resume failed: {}", e),
+                    metrics: vec![],
+                },
+                Err(_) => TestReport {
+                    name: "session-resume".into(),
+                    status: TestStatus::Failed,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    details: "Resume timed out".into(),
+                    metrics: vec![],
+                },
+            }
+        }
+        Ok(Err(e)) => TestReport {
+            name: "session-resume".into(),
+            status: TestStatus::Failed,
+            duration_ms: start.elapsed().as_millis() as u64,
+            details: format!("Initial pairing failed: {}", e),
+            metrics: vec![],
+        },
+        Err(_) => TestReport {
+            name: "session-resume".into(),
+            status: TestStatus::Failed,
+            duration_ms: start.elapsed().as_millis() as u64,
+            details: "Initial connection timed out".into(),
+            metrics: vec![],
+        },
+    }
+}
+
+async fn test_clipboard_sync() -> TestReport {
+    let start = Instant::now();
+
+    let config = continuum_transport::ClientConfig {
+        server_addr: SERVER_ADDR.parse().unwrap(),
+        pairing_code: "continuum".to_string(),
+        auto_reconnect: false,
+        ..Default::default()
+    };
+
+    match timeout(Duration::from_secs(5), async {
+        let conn = continuum_transport::client::connect_to_server(&config).await?;
+        let (client_secret, _client_public) = continuum_security::generate_dh_keypair();
+        let (pair, _shared_secret) = continuum_transport::client::pair_connection(
+            &conn.connection,
+            "continuum",
+            "test-client",
+            &client_secret,
+        )
+        .await?;
+
+        if !pair.accepted {
+            return Err(anyhow::anyhow!("Pairing rejected"));
+        }
+
+        // Send clipboard data
+        let clipboard_data = continuum_transport::types::ClipboardData {
+            data: "Hello from test!".as_bytes().to_vec(),
+            content_type: continuum_transport::types::ClipboardContentType::Text,
+            timestamp: chrono::Utc::now(),
+        };
+
+        continuum_transport::client::send_clipboard_data(&conn.connection, clipboard_data).await?;
+        Ok::<_, anyhow::Error>(())
+    })
+    .await
+    {
+        Ok(Ok(())) => {
+            let elapsed = start.elapsed().as_millis() as u64;
+            TestReport {
+                name: "clipboard-sync".into(),
+                status: TestStatus::Pass,
+                duration_ms: elapsed,
+                details: "Clipboard data sent successfully".into(),
+                metrics: vec![("clipboard_ms".into(), elapsed.to_string())],
+            }
+        }
+        Ok(Err(e)) => TestReport {
+            name: "clipboard-sync".into(),
+            status: TestStatus::Failed,
+            duration_ms: start.elapsed().as_millis() as u64,
+            details: format!("Clipboard sync failed: {}", e),
+            metrics: vec![],
+        },
+        Err(_) => TestReport {
+            name: "clipboard-sync".into(),
+            status: TestStatus::Failed,
+            duration_ms: start.elapsed().as_millis() as u64,
+            details: "Clipboard sync timed out".into(),
+            metrics: vec![],
+        },
+    }
+}
+
 async fn test_disconnect() -> TestReport {
     let start = Instant::now();
 
@@ -417,10 +595,9 @@ async fn test_disconnect() -> TestReport {
 
 fn kill_port(port: u16) {
     let output = std::process::Command::new("netstat")
-        .args(["-ano", "-p", "TCP"])
+        .args(["-ano"])
         .output()
         .ok();
-
     if let Some(out) = output {
         let stdout = String::from_utf8_lossy(&out.stdout);
         for line in stdout.lines() {
@@ -436,5 +613,3 @@ fn kill_port(port: u16) {
         }
     }
 }
-
-use tokio::time::timeout;

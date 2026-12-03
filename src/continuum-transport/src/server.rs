@@ -1080,8 +1080,6 @@ async fn handle_media_stream(
     Ok(())
 }
 
-/// Audio stream handler. Only reachable with the `audio` feature; without it
-/// `handle_bi_stream` answers `ApqStreamType::Audio` with an immediate `Ok`.
 #[cfg(feature = "audio")]
 async fn handle_audio_stream(
     _send: &mut SendStream,
@@ -1200,6 +1198,44 @@ async fn handle_intent_stream(
                 &handshake.pake_encrypted_key,
             );
             IntentResponse::PairingResult(result)
+        }
+        IntentMessage::DidPairing(did_msg) => {
+            // DID-based pairing with identity verification
+            let mut did_server = continuum_security::DidHandshake::new(b"server-identity");
+            let init = did_server.initiate();
+
+            match did_server.respond(&continuum_security::HandshakeInit {
+                did_doc: continuum_security::DidDocument {
+                    did: did_msg.did_doc.did.clone(),
+                    public_key: did_msg.did_doc.public_key.clone(),
+                    created: did_msg.did_doc.created.clone(),
+                    proof: did_msg.did_doc.proof.clone(),
+                },
+                ephemeral_public: did_msg.ephemeral_public.clone(),
+                nonce: did_msg.nonce.clone(),
+            }) {
+                Ok(response) => {
+                    tracing::info!(addr = %addr, "DID pairing accepted");
+                    IntentResponse::DidPairingResponse(DidPairingResponse {
+                        did_doc: DidDocumentData {
+                            did: init.did_doc.did,
+                            public_key: init.did_doc.public_key,
+                            created: init.did_doc.created,
+                            proof: init.did_doc.proof,
+                        },
+                        ephemeral_public: response.ephemeral_public,
+                        nonce: response.nonce,
+                        proof: response.proof,
+                    })
+                }
+                Err(e) => {
+                    tracing::warn!(addr = %addr, error = %e, "DID pairing failed");
+                    IntentResponse::Error(ErrorMessage {
+                        code: 3001,
+                        message: format!("DID handshake failed: {}", e),
+                    })
+                }
+            }
         }
         IntentMessage::Input(event) => {
             state.audit.log(

@@ -173,7 +173,6 @@ mod tests {
     }
 
     #[cfg(feature = "audio")]
-    #[cfg(feature = "audio")]
     #[test]
     fn test_audio_pipeline_end_to_end() {
         use continuum_transport::audio::*;
@@ -2414,7 +2413,7 @@ mod tests {
     #[test]
     fn test_codec_quality_ordering() {
         let img = continuum_transport::capture::synthesize_demo_frame();
-        let sizes: Vec<usize> = vec![10, 30, 50, 70, 90]
+        let sizes: Vec<usize> = [10, 30, 50, 70, 90]
             .iter()
             .map(|&q| {
                 continuum_transport::codec::encode_jpeg(&img, q)

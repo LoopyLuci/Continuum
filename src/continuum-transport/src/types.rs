@@ -314,6 +314,8 @@ pub enum IntentMessage {
     ListMonitors,
     #[serde(rename = "resume")]
     Resume(ResumeRequest),
+    #[serde(rename = "did_pairing")]
+    DidPairing(DidPairingMessage),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -339,6 +341,31 @@ pub enum IntentResponse {
     Ok,
     #[serde(rename = "monitors")]
     Monitors(Vec<MonitorInfo>),
+    #[serde(rename = "did_pairing_response")]
+    DidPairingResponse(DidPairingResponse),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DidPairingResponse {
+    pub did_doc: DidDocumentData,
+    pub ephemeral_public: Vec<u8>,
+    pub nonce: Vec<u8>,
+    pub proof: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DidPairingMessage {
+    pub did_doc: DidDocumentData,
+    pub ephemeral_public: Vec<u8>,
+    pub nonce: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DidDocumentData {
+    pub did: String,
+    pub public_key: Vec<u8>,
+    pub created: String,
+    pub proof: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

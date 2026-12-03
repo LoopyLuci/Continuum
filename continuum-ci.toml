@@ -2,7 +2,7 @@
 name = "continuum"
 work_dir = "."
 dist_dir = "target/ci-release"
-data_dir = 'C:\Users\limpi\AppData\Roaming\continuum-ci'
+data_dir = 'C:\Users\Ghost\AppData\Roaming\continuum-ci'
 
 [project.env]
 

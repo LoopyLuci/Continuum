@@ -14,6 +14,11 @@ pub struct CompatibilityMatrix {
     entries: Vec<VersionCompatibility>,
 }
 
+impl Default for CompatibilityMatrix {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl CompatibilityMatrix {
     pub fn new() -> Self {
         Self {

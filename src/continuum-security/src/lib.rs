@@ -5,10 +5,11 @@ pub mod pake;
 pub mod post_quantum;
 pub mod security_policy;
 
-pub use crypto_provider::{CryptoProvider, KeyExchangeAlgorithm, HybridKeyExchange};
-pub use did_handshake::DidHandshake;
-pub use double_ratchet::RatchetState;
-pub use double_ratchet::{compute_shared_secret, generate_dh_keypair};
+pub use crypto_provider::{CryptoProvider, HybridKeyExchange, KeyExchangeAlgorithm};
+pub use did_handshake::{DidDocument, DidHandshake, HandshakeInit, HandshakeResponse};
+pub use double_ratchet::{
+    compute_shared_secret, generate_dh_keypair, EncryptedFrame, RatchetState,
+};
 pub use pake::{PakeClient, PakeResult, PakeServer};
-pub use post_quantum::{KyberPublicKey, KyberSecretKey, KyberCiphertext, KyberKeyPair};
-pub use security_policy::{SecurityPolicy, SecurityLevel, PolicyEnforcement};
+pub use post_quantum::{KyberCiphertext, KyberKeyPair, KyberPublicKey, KyberSecretKey};
+pub use security_policy::{PolicyEnforcement, SecurityLevel, SecurityPolicy};

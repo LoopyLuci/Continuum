@@ -30,7 +30,11 @@ impl PluginLoader {
 
     /// Get a plugin by name
     pub async fn get(&self, name: &str) -> Option<String> {
-        self.plugins.read().await.get(name).map(|p| p.metadata().name.clone())
+        self.plugins
+            .read()
+            .await
+            .get(name)
+            .map(|p| p.metadata().name.clone())
     }
 
     /// List all loaded plugins

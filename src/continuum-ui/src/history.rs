@@ -28,7 +28,9 @@ pub struct ConnectionHistory {
 
 impl ConnectionHistory {
     pub fn new() -> Self {
-        Self { entries: Vec::new() }
+        Self {
+            entries: Vec::new(),
+        }
     }
 
     /// Add a new entry

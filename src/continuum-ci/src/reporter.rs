@@ -34,7 +34,7 @@ impl Reporter {
     pub fn save_build(&self, record: &BuildRecord) -> Result<()> {
         let db = self.db.lock().unwrap();
         db.execute(
-            "INSERT INTO builds (id, pipeline_name, status, trigger, started_at, finished_at, duration_ms, branch, commit) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO builds (id, pipeline_name, status, trigger, started_at, finished_at, duration_ms, branch, git_commit) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 record.id,
                 record.pipeline_name,
@@ -70,7 +70,7 @@ impl Reporter {
     pub fn list_builds(&self, limit: usize) -> Result<Vec<BuildRecord>> {
         let db = self.db.lock().unwrap();
         let mut stmt = db.prepare(
-            "SELECT id, pipeline_name, status, trigger, started_at, finished_at, duration_ms, branch, commit FROM builds ORDER BY started_at DESC LIMIT ?1",
+            "SELECT id, pipeline_name, status, trigger, started_at, finished_at, duration_ms, branch, git_commit FROM builds ORDER BY started_at DESC LIMIT ?1",
         )?;
 
         let records = stmt
@@ -85,11 +85,11 @@ impl Reporter {
                         .parse()
                         .unwrap_or_else(|_| Utc::now()),
                     finished_at: row
-                        .get::<_, Option<String>>(4)?
+                        .get::<_, Option<String>>(5)?
                         .and_then(|s| s.parse().ok()),
-                    duration_ms: row.get::<_, i64>(5)? as u64,
-                    branch: row.get(6)?,
-                    commit: row.get(7)?,
+                    duration_ms: row.get::<_, i64>(6)? as u64,
+                    branch: row.get(7)?,
+                    commit: row.get(8)?,
                     stages: Vec::new(),
                     artifacts: Vec::new(),
                 })
@@ -107,7 +107,7 @@ impl Reporter {
     fn get_build_full(&self, id: &str) -> Result<Option<BuildRecord>> {
         let db = self.db.lock().unwrap();
         let mut stmt = db.prepare(
-            "SELECT id, pipeline_name, status, trigger, started_at, finished_at, duration_ms, branch, commit FROM builds WHERE id = ?1",
+            "SELECT id, pipeline_name, status, trigger, started_at, finished_at, duration_ms, branch, git_commit FROM builds WHERE id = ?1",
         )?;
 
         let mut records: Vec<BuildRecord> = stmt
@@ -122,11 +122,11 @@ impl Reporter {
                         .parse()
                         .unwrap_or_else(|_| Utc::now()),
                     finished_at: row
-                        .get::<_, Option<String>>(4)?
+                        .get::<_, Option<String>>(5)?
                         .and_then(|s| s.parse().ok()),
-                    duration_ms: row.get::<_, i64>(5)? as u64,
-                    branch: row.get(6)?,
-                    commit: row.get(7)?,
+                    duration_ms: row.get::<_, i64>(6)? as u64,
+                    branch: row.get(7)?,
+                    commit: row.get(8)?,
                     stages: Vec::new(),
                     artifacts: Vec::new(),
                 })
@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS builds (
     finished_at TEXT,
     duration_ms INTEGER NOT NULL DEFAULT 0,
     branch TEXT NOT NULL DEFAULT '',
-    commit TEXT NOT NULL DEFAULT ''
+    git_commit TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS stages (

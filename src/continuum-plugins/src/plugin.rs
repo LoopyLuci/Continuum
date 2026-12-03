@@ -108,7 +108,7 @@ mod tests {
     fn test_placeholder_plugin() {
         let mut plugin = PlaceholderPlugin::new();
         assert_eq!(plugin.metadata().name, "placeholder");
-        
+
         let ctx = PluginContext {
             config_path: "/tmp/config".to_string(),
             data_path: "/tmp/data".to_string(),
