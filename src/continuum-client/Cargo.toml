@@ -30,3 +30,5 @@ rand = "0.8"
 hostname = "0.4"
 dirs = "6"
 toml = "0.8"
+tonic = "0.11"
+transferd-api = { git = "https://github.com/LoopyLuci/TransferDaemon", rev = "b1b0ed1ca3d8c27a1d0d95ac687fa7b4f5e9fa53" }

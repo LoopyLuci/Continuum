@@ -144,7 +144,7 @@ impl Default for Permissions {
             can_view: true,
             can_control: true,
             can_clipboard: true,
-            can_file_transfer: true,
+            can_file_transfer: false,
             can_audio: true,
         }
     }
