@@ -27,14 +27,19 @@ pub(crate) fn info(c: &rustls::CommonState) -> Option<TlsInfo> {
     Some(TlsInfo {
         protocol: c.protocol_version()?,
         cipher_suite: c.negotiated_cipher_suite()?.suite(),
-        peer_certificate_sha256: c.peer_certificates().and_then(|certs| certs.first()).map(|c| fingerprint_sha256(c)),
+        peer_certificate_sha256: c
+            .peer_certificates()
+            .and_then(|certs| certs.first())
+            .map(|c| fingerprint_sha256(c)),
     })
 }
 
 pub(crate) fn require_tls13(c: &rustls::CommonState) -> Result<(), TlsError> {
     match c.protocol_version() {
         Some(ProtocolVersion::TLSv1_3) => Ok(()),
-        other => Err(TlsError::Tls(rustls::Error::General(format!("negotiated {other:?}, not TLS 1.3")))),
+        other => Err(TlsError::Tls(rustls::Error::General(format!(
+            "negotiated {other:?}, not TLS 1.3"
+        )))),
     }
 }
 
@@ -53,19 +58,26 @@ impl TlsSession {
     /// A client endpoint. `server_name` is a DNS name or an IP address; it is
     /// what the certificate is checked against (unless pinned).
     pub fn client(config: Arc<rustls::ClientConfig>, server_name: &str) -> Result<Self, TlsError> {
-        let name = ServerName::try_from(server_name.to_owned())
-            .map_err(|e| TlsError::Certificate(format!("invalid server name {server_name:?}: {e}")))?;
+        let name = ServerName::try_from(server_name.to_owned()).map_err(|e| {
+            TlsError::Certificate(format!("invalid server name {server_name:?}: {e}"))
+        })?;
         let mut conn = rustls::ClientConnection::new(config, name)?;
         // No I/O of our own: the caller drains `take_output`, so plaintext
         // larger than rustls' default 64 KiB send buffer must not fail.
         conn.set_buffer_limit(None);
-        Ok(TlsSession { conn: Connection::Client(conn), peer_closed: false })
+        Ok(TlsSession {
+            conn: Connection::Client(conn),
+            peer_closed: false,
+        })
     }
 
     pub fn server(config: Arc<rustls::ServerConfig>) -> Result<Self, TlsError> {
         let mut conn = rustls::ServerConnection::new(config)?;
         conn.set_buffer_limit(None);
-        Ok(TlsSession { conn: Connection::Server(conn), peer_closed: false })
+        Ok(TlsSession {
+            conn: Connection::Server(conn),
+            peer_closed: false,
+        })
     }
 
     /// Feeds bytes received from the network and returns the plaintext they

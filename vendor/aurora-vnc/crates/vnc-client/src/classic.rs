@@ -22,7 +22,9 @@ fn err(s: impl Into<String>) -> ClassicError {
 }
 
 fn pixel<'a>(buf: &'a [u8], at: &mut usize, bpp: usize) -> Result<&'a [u8], ClassicError> {
-    let end = at.checked_add(bpp).ok_or_else(|| err("pixel overruns the rectangle"))?;
+    let end = at
+        .checked_add(bpp)
+        .ok_or_else(|| err("pixel overruns the rectangle"))?;
     let s = buf.get(*at..end).ok_or_else(|| err("truncated pixel"))?;
     *at = end;
     Ok(s)
@@ -65,7 +67,12 @@ pub fn decode_rre(
     for _ in 0..n {
         let colour = rgb(buf, &mut at, pf, map)?;
         let (x, y, w, h) = subrect_u16(buf, &mut at)?;
-        let sub = Rect { x: r.x.saturating_add(x), y: r.y.saturating_add(y), width: w, height: h };
+        let sub = Rect {
+            x: r.x.saturating_add(x),
+            y: r.y.saturating_add(y),
+            width: w,
+            height: h,
+        };
         if !sub.fits(fb.width(), fb.height())
             || x as u32 + w as u32 > r.width as u32
             || y as u32 + h as u32 > r.height as u32
@@ -78,7 +85,9 @@ pub fn decode_rre(
 }
 
 fn subrect_u16(buf: &[u8], at: &mut usize) -> Result<(u16, u16, u16, u16), ClassicError> {
-    let s = buf.get(*at..*at + 8).ok_or_else(|| err("truncated RRE subrect"))?;
+    let s = buf
+        .get(*at..*at + 8)
+        .ok_or_else(|| err("truncated RRE subrect"))?;
     *at += 8;
     Ok((
         u16::from_be_bytes([s[0], s[1]]),
@@ -94,7 +103,12 @@ const FG: u8 = 4;
 const ANY: u8 = 8;
 const COLOURED: u8 = 16;
 
-pub fn hextile_len(buf: &[u8], pf: &PixelFormat, width: u16, height: u16) -> Result<Option<usize>, ClassicError> {
+pub fn hextile_len(
+    buf: &[u8],
+    pf: &PixelFormat,
+    width: u16,
+    height: u16,
+) -> Result<Option<usize>, ClassicError> {
     match walk_hextile(buf, pf.bytes_per_pixel(), width, height) {
         Ok(n) => Ok(Some(n)),
         Err(Walk::Short) => Ok(None),
@@ -201,10 +215,17 @@ pub fn decode_hextile(
             let tw = (r.width - x).min(16);
             let mask = *buf.get(at).ok_or_else(|| err("truncated hextile tile"))?;
             at += 1;
-            let tile = Rect { x: r.x + x, y: r.y + y, width: tw, height: th };
+            let tile = Rect {
+                x: r.x + x,
+                y: r.y + y,
+                width: tw,
+                height: th,
+            };
             if mask & RAW != 0 {
                 let n = tw as usize * th as usize * pf.bytes_per_pixel();
-                let data = buf.get(at..at + n).ok_or_else(|| err("truncated hextile raw tile"))?;
+                let data = buf
+                    .get(at..at + n)
+                    .ok_or_else(|| err("truncated hextile raw tile"))?;
                 at += n;
                 fb.put_raw(tile, data, pf, map);
             } else {
@@ -216,12 +237,23 @@ pub fn decode_hextile(
                     fg = rgb(buf, &mut at, pf, map)?;
                 }
                 if mask & ANY != 0 {
-                    let n = *buf.get(at).ok_or_else(|| err("truncated hextile subrect count"))? as usize;
+                    let n = *buf
+                        .get(at)
+                        .ok_or_else(|| err("truncated hextile subrect count"))?
+                        as usize;
                     at += 1;
                     for _ in 0..n {
-                        let colour = if mask & COLOURED != 0 { rgb(buf, &mut at, pf, map)? } else { fg };
-                        let xy = *buf.get(at).ok_or_else(|| err("truncated hextile subrect"))?;
-                        let wh = *buf.get(at + 1).ok_or_else(|| err("truncated hextile subrect"))?;
+                        let colour = if mask & COLOURED != 0 {
+                            rgb(buf, &mut at, pf, map)?
+                        } else {
+                            fg
+                        };
+                        let xy = *buf
+                            .get(at)
+                            .ok_or_else(|| err("truncated hextile subrect"))?;
+                        let wh = *buf
+                            .get(at + 1)
+                            .ok_or_else(|| err("truncated hextile subrect"))?;
                         at += 2;
                         let sub = Rect {
                             x: tile.x + u16::from(xy >> 4),
@@ -260,7 +292,19 @@ mod tests {
         body.extend_from_slice(&1u16.to_be_bytes());
         assert_eq!(rre_len(&body, &pf).unwrap(), Some(body.len()));
         let mut fb = Framebuffer::new(4, 4);
-        decode_rre(Rect { x: 0, y: 0, width: 4, height: 4 }, &body, &pf, &[], &mut fb).unwrap();
+        decode_rre(
+            Rect {
+                x: 0,
+                y: 0,
+                width: 4,
+                height: 4,
+            },
+            &body,
+            &pf,
+            &[],
+            &mut fb,
+        )
+        .unwrap();
         assert_eq!(fb.pixels()[0], 0x0000_00ff);
         assert_eq!(fb.pixels()[5], 0x0000_ff00);
     }
@@ -272,7 +316,19 @@ mod tests {
         body.extend_from_slice(&0x00ff_0000_u32.to_le_bytes());
         assert_eq!(hextile_len(&body, &pf, 1, 1).unwrap(), Some(body.len()));
         let mut fb = Framebuffer::new(1, 1);
-        decode_hextile(Rect { x: 0, y: 0, width: 1, height: 1 }, &body, &pf, &[], &mut fb).unwrap();
+        decode_hextile(
+            Rect {
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+            },
+            &body,
+            &pf,
+            &[],
+            &mut fb,
+        )
+        .unwrap();
         assert_eq!(fb.pixels()[0], 0x00ff_0000);
     }
 }

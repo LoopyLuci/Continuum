@@ -16,10 +16,15 @@ details.
 cargo build --release -p continuum-transport --example flamegraph_test
 ```
 
-Use a profiler appropriate to the target platform to capture a representative
-workload. Record the OS, hardware, feature flags, workload, and build profile
-with any result. Do not compare numbers from different environments as if they
-were a project guarantee.
+Generate a flamegraph on Linux:
+```powershell
+cargo flamegraph --release -p continuum-transport --example flamegraph_test --output flamegraph.svg
+```
+This requires `perf` and permission to sample the process. For other platforms,
+use an appropriate profiler to capture a representative workload. Record the
+OS, hardware, feature flags, workload, and build profile with any result. Do
+not compare numbers from different environments as if they were a project
+guarantee.
 
 ## Before claiming an optimization
 
@@ -28,3 +33,27 @@ were a project guarantee.
 - Check that image quality and correctness remain acceptable.
 - Keep performance claims out of user documentation until they are
   reproducible.
+
+## Binary size
+
+Install cargo-bloat:
+```powershell
+cargo install cargo-bloat --locked
+```
+
+Analyze binary size:
+```powershell
+cargo bloat --release -p continuum-transport --example flamegraph_test --crates
+```
+
+## Benchmarks
+
+```powershell
+cargo bench -p continuum-transport
+```
+
+Potential future benchmarks:
+- Frame encode/decode throughput
+- Network throughput with QUIC
+- Memory allocation per frame
+- Start-up time

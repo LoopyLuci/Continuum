@@ -117,7 +117,10 @@ mod tests {
 
     #[test]
     fn test_parse_pairing_code() {
-        assert_eq!(parse_pairing_code("a3f7-e8c1"), Some("a3f7e8c1".to_string()));
+        assert_eq!(
+            parse_pairing_code("a3f7-e8c1"),
+            Some("a3f7e8c1".to_string())
+        );
         assert_eq!(parse_pairing_code("invalid"), None);
     }
 }

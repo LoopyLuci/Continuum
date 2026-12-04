@@ -6,11 +6,11 @@
 //! round trip passes even when the field *name* drifts — and a renamed field is
 //! the failure a GUI actually sees.
 
-use continuum_transport::ws_sidecar::{
-    generate_token, parse_vm_list, token_matches, translate_input, ClientMessage, ServerMessage, VmRegistry, VmTarget,
-    DEFAULT_QUALITY, DEFAULT_SIDECAR_PORT,
-};
 use continuum_transport::input_qmp::{key_for, resolve_sendkey, DEFAULT_KEY_DELAY};
+use continuum_transport::ws_sidecar::{
+    generate_token, parse_vm_list, token_matches, translate_input, ClientMessage, ServerMessage,
+    VmRegistry, VmTarget, DEFAULT_QUALITY, DEFAULT_SIDECAR_PORT,
+};
 
 // ---------------------------------------------------------------------------
 // Client -> server
@@ -121,7 +121,10 @@ fn test_config_ack_message_shape() {
 #[test]
 fn test_pong_message_shape() {
     assert_eq!(
-        ServerMessage::Pong { time: 1712345678901 }.encode(),
+        ServerMessage::Pong {
+            time: 1712345678901
+        }
+        .encode(),
         r#"{"type":"pong","time":1712345678901}"#
     );
 }
@@ -162,7 +165,11 @@ fn test_error_message_shape() {
     let json: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(json["type"], "error");
     assert_eq!(json["message"], "VM is paused");
-    assert_eq!(json.as_object().unwrap().len(), 2, "error carries no extras");
+    assert_eq!(
+        json.as_object().unwrap().len(),
+        2,
+        "error carries no extras"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -292,7 +299,10 @@ fn test_lowercase_is_never_shifted() {
 fn test_uppercase_is_shifted_lowercase() {
     for byte in b'A'..=b'Z' {
         let ch = char::from(byte);
-        assert_eq!(key_for(ch).unwrap(), format!("shift-{}", ch.to_ascii_lowercase()));
+        assert_eq!(
+            key_for(ch).unwrap(),
+            format!("shift-{}", ch.to_ascii_lowercase())
+        );
     }
 }
 
@@ -382,7 +392,10 @@ fn test_resolve_sendkey_chords_and_no_double_shift() {
         shift: false,
         super_key: false,
     };
-    assert_eq!(resolve_sendkey("Delete", chords).unwrap(), "ctrl-alt-delete");
+    assert_eq!(
+        resolve_sendkey("Delete", chords).unwrap(),
+        "ctrl-alt-delete"
+    );
     let shifted = ModifierKeys {
         ctrl: false,
         alt: false,
@@ -402,15 +415,12 @@ fn test_resolve_sendkey_chords_and_no_double_shift() {
 
 #[test]
 fn test_input_translation_produces_a_push_event() {
-    let msg =
-        ClientMessage::parse(r#"{"type":"input","input_type":"mouse_move","x":12,"y":34}"#).unwrap();
+    let msg = ClientMessage::parse(r#"{"type":"input","input_type":"mouse_move","x":12,"y":34}"#)
+        .unwrap();
     let event = translate_input(&msg).unwrap();
     assert_eq!(event.x, Some(12));
     assert_eq!(event.y, Some(34));
-    assert_eq!(
-        event.action,
-        continuum_core::input::InputAction::MouseMove
-    );
+    assert_eq!(event.action, continuum_core::input::InputAction::MouseMove);
 }
 
 #[test]
@@ -484,7 +494,9 @@ fn test_generated_tokens_are_hex_and_distinct() {
 fn test_auth_is_not_an_input_or_config() {
     // A stray auth later in the stream must not be mistaken for anything that
     // drives the guest.
-    assert!(translate_input(&ClientMessage::parse(r#"{"type":"auth","key":"k"}"#).unwrap()).is_none());
+    assert!(
+        translate_input(&ClientMessage::parse(r#"{"type":"auth","key":"k"}"#).unwrap()).is_none()
+    );
 }
 #[test]
 fn test_auth_ok_is_emitted_after_successful_auth() {

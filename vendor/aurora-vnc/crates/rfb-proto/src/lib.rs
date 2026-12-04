@@ -26,12 +26,14 @@ pub mod websocket;
 
 pub use clipboard::ExtClipboard;
 pub use codec::{DecodeError, Limits};
-pub use handshake::{ClientConfig, ClientHandshake, HandshakeError, ServerConfig, ServerHandshake, VncAuthConfig};
+pub use handshake::{
+    ClientConfig, ClientHandshake, HandshakeError, ServerConfig, ServerHandshake, VncAuthConfig,
+};
 pub use messages::{ClientMessage, RectHeader, ServerMessage};
 pub use pseudo::{validate_layout, AlphaCursor, Cursor, ExtendedDesktopSize, Screen};
 pub use types::{ClientInit, Encoding, PixelFormat, SecurityType, ServerInit, Version};
 pub use vencrypt::{InnerAuth, PlainCredentials, VeNCryptServerConfig, VeNCryptSubtype};
 pub use video::{
-    AuroraClientMessage, AuroraServerMessage, Codec, CodecCap, DecodePerf, TierPerf, VideoCaps, VideoConfig,
-    VideoRectHeader,
+    AuroraClientMessage, AuroraServerMessage, Codec, CodecCap, DecodePerf, TierPerf, VideoCaps,
+    VideoConfig, VideoRectHeader,
 };

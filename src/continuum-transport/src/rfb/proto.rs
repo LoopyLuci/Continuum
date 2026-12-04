@@ -99,8 +99,8 @@ pub fn parse_client_version(buf: &[u8]) -> Result<u16, RfbError> {
     // `rfb-proto` is the authority on it. Continuum's version of this walked
     // the twelve bytes itself and produced its own diagnostics -- a second
     // parser that could disagree about what counts as a well-formed banner.
-        super::aurora_proto::parse_client_version(buf)
-    }
+    super::aurora_proto::parse_client_version(buf)
+}
 
 /// Decide what to do about a version the client announced.
 pub fn decide_version(client: u16) -> Result<VersionDecision, RfbError> {
@@ -142,7 +142,9 @@ pub fn negotiate_security_type(
     client_types: &[u8],
     allow_none: bool,
 ) -> Result<SecurityType, RfbError> {
-    if !allow_none && client_types.contains(&SECURITY_NONE) && !client_types.contains(&SECURITY_VNC_AUTH)
+    if !allow_none
+        && client_types.contains(&SECURITY_NONE)
+        && !client_types.contains(&SECURITY_VNC_AUTH)
     {
         return Err(RfbError::Protocol(
             "client offered only unauthenticated access, which this server refuses; \
@@ -406,7 +408,7 @@ impl ServerInit {
             &ServerInit {
                 width: self.width,
                 height: self.height,
-                pixel_format: self.pixel_format.clone(),
+                pixel_format: self.pixel_format,
                 name,
             },
         );
@@ -494,7 +496,7 @@ impl Rect {
     }
 
     pub fn write_header(&self, out: &mut Vec<u8>) {
-    // Delegated: see `aurora_proto::write_rect_header`.
+        // Delegated: see `aurora_proto::write_rect_header`.
         super::aurora_proto::write_rect_header(out, self);
     }
 }
@@ -619,7 +621,11 @@ mod tests {
             (&b"RFB 003.007\n"[..], 307),
             (&b"RFB 003.008\n"[..], 308),
         ] {
-            assert_eq!(parse_client_version(text).unwrap(), expected, "for {text:?}");
+            assert_eq!(
+                parse_client_version(text).unwrap(),
+                expected,
+                "for {text:?}"
+            );
         }
         // The encoding is major * 100 + minor, which is what makes 4.x
         // unambiguous and matches every existing VNC implementation.
@@ -629,11 +635,11 @@ mod tests {
     #[test]
     fn version_parsing_rejects_garbage() {
         for bad in [
-            &b"RFB 003.008"[..],           // too short
-            &b"HTTP/1.1 200 OK\n\n"[..],   // not RFB at all
-            &b"RFB abc.defg\n"[..],        // not digits
-            &b"RFB 003.008X"[..],          // no newline
-            &b"003.008\nxxxx"[..],         // no prefix
+            &b"RFB 003.008"[..],         // too short
+            &b"HTTP/1.1 200 OK\n\n"[..], // not RFB at all
+            &b"RFB abc.defg\n"[..],      // not digits
+            &b"RFB 003.008X"[..],        // no newline
+            &b"003.008\nxxxx"[..],       // no prefix
         ] {
             assert!(
                 parse_client_version(bad).is_err(),
@@ -719,8 +725,13 @@ mod tests {
         // VeNCrypt, Tight and AppleVNCAuth are all real; none is implemented.
         assert!(negotiate_security_type(&[16, 19, 30], false).is_err());
         assert!(negotiate_security_type(&[], false).is_err());
-        let err = negotiate_security_type(&[19], false).unwrap_err().to_string();
-        assert!(err.contains("VeNCrypt(19)"), "error should list what was offered: {err}");
+        let err = negotiate_security_type(&[19], false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("VeNCrypt(19)"),
+            "error should list what was offered: {err}"
+        );
     }
 
     #[test]
@@ -733,7 +744,11 @@ mod tests {
     fn pixel_formats_round_trip_through_the_wire() {
         for format in [PixelFormat::BGRX32, PixelFormat::RGB555] {
             let bytes = format.encode();
-            assert_eq!(bytes.len(), 16, "PixelFormat is exactly 16 bytes on the wire");
+            assert_eq!(
+                bytes.len(),
+                16,
+                "PixelFormat is exactly 16 bytes on the wire"
+            );
             assert_eq!(PixelFormat::decode(&bytes).unwrap(), format);
         }
     }
@@ -773,7 +788,11 @@ mod tests {
         let mut out: Vec<u8> = Vec::new();
         PixelFormat::BGRX32.write_pixel([0x11, 0x22, 0x33, 0xff], &mut out);
         // 0x11 is blue, and BGRX means blue lands in byte 0.
-        assert_eq!(out, vec![0x11, 0x22, 0x33, 0xff], "the fourth byte carries alpha");
+        assert_eq!(
+            out,
+            vec![0x11, 0x22, 0x33, 0xff],
+            "the fourth byte carries alpha"
+        );
     }
 
     #[test]
@@ -794,7 +813,11 @@ mod tests {
         // read back the previous pixel's bytes.
         let mut blue: Vec<u8> = Vec::new();
         PixelFormat::RGB555.write_pixel([0xff, 0x00, 0x00, 0xff], &mut blue);
-        assert_eq!(u16::from_le_bytes([blue[0], blue[1]]), 0x001F, "blue at shift 0");
+        assert_eq!(
+            u16::from_le_bytes([blue[0], blue[1]]),
+            0x001F,
+            "blue at shift 0"
+        );
 
         let mut green: Vec<u8> = Vec::new();
         PixelFormat::RGB555.write_pixel([0x00, 0xff, 0x00, 0xff], &mut green);
@@ -811,7 +834,10 @@ mod tests {
         let mut black: Vec<u8> = Vec::new();
         PixelFormat::RGB555.write_pixel([0xff, 0xff, 0xff, 0xff], &mut white);
         PixelFormat::RGB555.write_pixel([0, 0, 0, 0xff], &mut black);
-        assert_eq!(u16::from_le_bytes([white[0], white[1]]), 0b0111_1111_1111_1111);
+        assert_eq!(
+            u16::from_le_bytes([white[0], white[1]]),
+            0b0111_1111_1111_1111
+        );
         assert_eq!(u16::from_le_bytes([black[0], black[1]]), 0);
     }
 
@@ -829,7 +855,10 @@ mod tests {
                 quantised >= previous,
                 "quantisation went backwards at {value}: {quantised} after {previous}"
             );
-            assert!(quantised <= 31, "{value} produced {quantised}, above the range");
+            assert!(
+                quantised <= 31,
+                "{value} produced {quantised}, above the range"
+            );
             previous = quantised;
         }
         assert_eq!(previous, 31, "255 must reach the top of the 5-bit range");
@@ -854,7 +883,10 @@ mod tests {
 
         let mut palette = PixelFormat::BGRX32;
         palette.true_colour = false;
-        assert!(palette.validate().is_err(), "palette formats are unsupported");
+        assert!(
+            palette.validate().is_err(),
+            "palette formats are unsupported"
+        );
 
         let mut odd = PixelFormat::BGRX32;
         odd.bits_per_pixel = 24;
@@ -866,7 +898,10 @@ mod tests {
 
         let mut zero = PixelFormat::BGRX32;
         zero.red_max = 0;
-        assert!(zero.validate().is_err(), "a zero component max is unencodable");
+        assert!(
+            zero.validate().is_err(),
+            "a zero component max is unencodable"
+        );
 
         // A component that spills past the pixel width would corrupt the
         // neighbouring channel rather than failing.
@@ -879,7 +914,9 @@ mod tests {
     fn client_messages_round_trip() {
         let cases: Vec<(Vec<u8>, ClientMessage)> = vec![
             (
-                vec![0, 0, 0, 0, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0],
+                vec![
+                    0, 0, 0, 0, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0,
+                ],
                 ClientMessage::SetPixelFormat(PixelFormat::BGRX32),
             ),
             (
@@ -915,9 +952,7 @@ mod tests {
             ),
             (
                 vec![6, 0, 0, 0, 0, 0, 0, 2, b'h', b'i'],
-                ClientMessage::ClientCutText {
-                    text: "hi".into(),
-                },
+                ClientMessage::ClientCutText { text: "hi".into() },
             ),
         ];
         for (bytes, expected) in cases {
@@ -931,7 +966,11 @@ mod tests {
     #[test]
     fn truncated_client_messages_are_errors_not_panics() {
         let full = vec![3, 1, 0, 10, 0, 20, 0, 32, 0, 24];
-        assert_eq!(full.len(), 10, "a FramebufferUpdateRequest is exactly 10 bytes");
+        assert_eq!(
+            full.len(),
+            10,
+            "a FramebufferUpdateRequest is exactly 10 bytes"
+        );
         for cut in 0..full.len() {
             assert!(
                 decode_client_message(&full[..cut]).is_err(),
@@ -1011,11 +1050,7 @@ mod tests {
         // framebuffer that was already consumed as ASCII.
         let mut ok = Vec::new();
         write_security_result(&mut ok, true, Some("authentication failed"));
-        assert_eq!(
-            ok,
-            vec![0, 0, 0, 0],
-            "a success must be exactly four bytes"
-        );
+        assert_eq!(ok, vec![0, 0, 0, 0], "a success must be exactly four bytes");
     }
 
     #[test]

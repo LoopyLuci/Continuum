@@ -2,12 +2,35 @@
 # See https://embarkstudios.github.io/cargo-deny/
 
 [advisories]
-vulnerability = "deny"
-unmaintained = "warn"
+unmaintained = "workspace"
 yanked = "warn"
+ignore = [
+    { id = "RUSTSEC-2026-0459", reason = "The affected bundled SQLite is used only for the local continuum-ci database, which is created in the configured application data directory. Updating rusqlite to the fixed release requires Rust 1.89 and would break the workspace's declared Rust 1.75 MSRV; reassess with the next MSRV policy change." },
+    { id = "RUSTSEC-2026-0543", reason = "Chrono has no safe upgrade release. It is used across the workspace; migrate to a maintained date-time crate as a separate compatibility change." },
+    { id = "RUSTSEC-2026-0620", reason = "The affected curve25519-dalek AVX-512 backend requires a nightly build and AVX-512 target features; CI uses stable and does not enable target-cpu=native. x25519 scalar multiplication is explicitly unaffected." },
+    { id = "RUSTSEC-2026-0194", reason = "Affected quick-xml versions are transitive only through platform GUI dependencies (Wayland code generation, zbus, and Windows-only screenshots). The application does not parse untrusted XML through these paths; upstream dependents must move to quick-xml 0.41 before this can be removed." },
+    { id = "RUSTSEC-2026-0195", reason = "Affected quick-xml versions are transitive only through platform GUI dependencies (Wayland code generation, zbus, and Windows-only screenshots). The application does not parse untrusted XML through these paths; upstream dependents must move to quick-xml 0.41 before this can be removed." },
+]
 
 [licenses]
-allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "Unicode-DFS-2016"]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT-0",
+    "MPL-2.0",
+    "NCSA",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+]
 
 [bans]
 multiple-versions = "warn"

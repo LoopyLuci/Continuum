@@ -70,11 +70,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut mapped = false;
     for _ in 0..30 {
         tokio::time::sleep(Duration::from_millis(500)).await;
-        let clients = ssh(
-            "XDG_RUNTIME_DIR=/run/user/1000 \
+        let clients = ssh("XDG_RUNTIME_DIR=/run/user/1000 \
              HYPRLAND_INSTANCE_SIGNATURE=$(ls /run/user/1000/hypr/ | head -1) \
-             hyprctl clients 2>&1",
-        )
+             hyprctl clients 2>&1")
         .unwrap_or_default();
         if clients.contains("foot") && clients.contains("mapped: 1") {
             mapped = true;
@@ -116,14 +114,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Returns an error when the command fails, so a failure here is never
 /// mistaken for an empty result.
 fn ssh(command: &str) -> Result<String, Box<dyn std::error::Error>> {
-    let key = format!("{}/.ssh/id_ed25519", std::env::var("USERPROFILE").unwrap_or_default());
+    let key = format!(
+        "{}/.ssh/id_ed25519",
+        std::env::var("USERPROFILE").unwrap_or_default()
+    );
     let output = std::process::Command::new("ssh")
         .args([
-            "-o", "BatchMode=yes",
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "ConnectTimeout=15",
-            "-p", "2222",
-            "-i", &key,
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "ConnectTimeout=15",
+            "-p",
+            "2222",
+            "-i",
+            &key,
             "OmarchyVM@127.0.0.1",
             command,
         ])

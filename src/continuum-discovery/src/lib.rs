@@ -1,3 +1,3 @@
 pub mod mdns;
 
-pub use mdns::{Discovery, DiscoveryConfig, DiscoveredPeer};
+pub use mdns::{DiscoveredPeer, Discovery, DiscoveryConfig};

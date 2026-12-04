@@ -9,6 +9,9 @@ not as a production remote-access service.
 - A graphical desktop to run the GUI client.
 - The default capture/input path is Windows-oriented. Other platforms and
   optional platform features are not certified.
+- Linux builds and CI checks require X11/XCB and XDo development libraries.
+  On Debian/Ubuntu, install `libxdo-dev`, `libxcb1-dev`, `libxcb-shm0-dev`,
+  and `libxcb-randr0-dev`.
 
 ## Local loopback smoke test
 
