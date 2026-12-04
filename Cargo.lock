@@ -7785,7 +7785,7 @@ dependencies = [
 [[package]]
 name = "transferd-api"
 version = "0.1.0"
-source = "git+https://github.com/LoopyLuci/TransferDaemon?rev=b1b0ed1ca3d8c27a1d0d95ac687fa7b4f5e9fa53#b1b0ed1ca3d8c27a1d0d95ac687fa7b4f5e9fa53"
+source = "git+https://github.com/LoopyLuci/TransferDaemon?rev=83c3d1b67cfd01771bb868550c68a1598507e9b1#83c3d1b67cfd01771bb868550c68a1598507e9b1"
 dependencies = [
  "async-trait",
  "dirs 5.0.1",

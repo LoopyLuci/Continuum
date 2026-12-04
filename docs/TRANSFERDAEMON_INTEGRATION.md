@@ -55,6 +55,6 @@ actual throughput depends on the available peer paths and hardware.
 ## Dependency pin
 
 Continuum uses the generated `transferd-api` crate pinned to TransferDaemon
-`main` commit `b1b0ed1ca3d8c27a1d0d95ac687fa7b4f5e9fa53`. Keep this dependency on an
+commit `83c3d1b67cfd01771bb868550c68a1598507e9b1`. Keep this dependency on an
 immutable reviewed commit rather than a moving branch; update the pin when a
 newer TransferDaemon API is intentionally adopted.
