@@ -1,13 +1,16 @@
 use crate::types::{InputAction, ModifierKeys, MouseButton, RemoteInputEvent};
 use anyhow::Result;
 
+#[cfg(target_os = "linux")]
+thread_local! {
+    static LINUX_XDO: std::cell::RefCell<Option<libxdo::XDo>> = std::cell::RefCell::new(None);
+}
+
 pub struct InputInjector {
     #[cfg(target_os = "windows")]
     enigo: enigo::Enigo,
     #[cfg(target_os = "macos")]
     event_source: Option<core_graphics::event_source::CGEventSource>,
-    #[cfg(target_os = "linux")]
-    xdo: Option<libxdo::XDo>,
 }
 
 impl InputInjector {
@@ -35,8 +38,7 @@ impl InputInjector {
 
         #[cfg(target_os = "linux")]
         {
-            let xdo = libxdo::XDo::new(None).ok();
-            Ok(Self { xdo })
+            Ok(Self {})
         }
 
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -237,85 +239,90 @@ impl InputInjector {
 
         #[cfg(target_os = "linux")]
         {
-            let xdo = match &self.xdo {
-                Some(xdo) => xdo,
-                None => {
+            LINUX_XDO.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                if slot.is_none() {
+                    *slot = libxdo::XDo::new(None).ok();
+                }
+
+                let Some(xdo) = slot.as_ref() else {
                     tracing::debug!("Input event dropped: no Linux xdo instance available");
                     return Ok(());
-                }
-            };
+                };
 
-            match event.action {
-                InputAction::MouseMove => {
-                    if let (Some(x), Some(y)) = (event.x, event.y) {
-                        xdo.move_mouse(x, y, 0)
-                            .map_err(|e| anyhow::anyhow!("xdo move failed: {}", e))?;
+                match event.action {
+                    InputAction::MouseMove => {
+                        if let (Some(x), Some(y)) = (event.x, event.y) {
+                            xdo.move_mouse(x, y, 0)
+                                .map_err(|e| anyhow::anyhow!("xdo move failed: {}", e))?;
+                        }
+                    }
+                    InputAction::MouseClick => {
+                        if let (Some(x), Some(y)) = (event.x, event.y) {
+                            xdo.move_mouse(x, y, 0)
+                                .map_err(|e| anyhow::anyhow!("xdo move failed: {}", e))?;
+                        }
+                        let button = match event.button.unwrap_or(MouseButton::Left) {
+                            MouseButton::Left => 1,
+                            MouseButton::Middle => 2,
+                            MouseButton::Right => 3,
+                        };
+                        xdo.mouse_down(button)
+                            .map_err(|e| anyhow::anyhow!("xdo mouse down failed: {}", e))?;
+                        xdo.mouse_up(button)
+                            .map_err(|e| anyhow::anyhow!("xdo mouse up failed: {}", e))?;
+                    }
+                    InputAction::MouseDown => {
+                        if let (Some(x), Some(y)) = (event.x, event.y) {
+                            xdo.move_mouse(x, y, 0)
+                                .map_err(|e| anyhow::anyhow!("xdo move failed: {}", e))?;
+                        }
+                        let button = match event.button.unwrap_or(MouseButton::Left) {
+                            MouseButton::Left => 1,
+                            MouseButton::Middle => 2,
+                            MouseButton::Right => 3,
+                        };
+                        xdo.mouse_down(button)
+                            .map_err(|e| anyhow::anyhow!("xdo mouse down failed: {}", e))?;
+                    }
+                    InputAction::MouseUp => {
+                        let button = match event.button.unwrap_or(MouseButton::Left) {
+                            MouseButton::Left => 1,
+                            MouseButton::Middle => 2,
+                            MouseButton::Right => 3,
+                        };
+                        xdo.mouse_up(button)
+                            .map_err(|e| anyhow::anyhow!("xdo mouse up failed: {}", e))?;
+                    }
+                    InputAction::MouseScroll => {
+                        let y = event.scroll_y.unwrap_or(0.0) as i32;
+                        if y > 0 {
+                            xdo.mouse_down(4)
+                                .map_err(|e| anyhow::anyhow!("xdo scroll down failed: {}", e))?;
+                            xdo.mouse_up(4)
+                                .map_err(|e| anyhow::anyhow!("xdo scroll up failed: {}", e))?;
+                        } else if y < 0 {
+                            xdo.mouse_down(5)
+                                .map_err(|e| anyhow::anyhow!("xdo scroll up failed: {}", e))?;
+                            xdo.mouse_up(5)
+                                .map_err(|e| anyhow::anyhow!("xdo scroll down failed: {}", e))?;
+                        }
+                    }
+                    InputAction::KeyPress | InputAction::KeyDown | InputAction::KeyUp => {
+                        let key = event.key.clone().unwrap_or_default();
+                        let keyseq = linux_key_sequence(&key);
+                        if event.action != InputAction::KeyUp {
+                            xdo.send_keysequence_down(keyseq.as_str(), 0)
+                                .map_err(|e| anyhow::anyhow!("xdo key down failed: {}", e))?;
+                        }
+                        if event.action != InputAction::KeyDown {
+                            xdo.send_keysequence_up(keyseq.as_str(), 0)
+                                .map_err(|e| anyhow::anyhow!("xdo key up failed: {}", e))?;
+                        }
                     }
                 }
-                InputAction::MouseClick => {
-                    if let (Some(x), Some(y)) = (event.x, event.y) {
-                        xdo.move_mouse(x, y, 0)
-                            .map_err(|e| anyhow::anyhow!("xdo move failed: {}", e))?;
-                    }
-                    let button = match event.button.unwrap_or(MouseButton::Left) {
-                        MouseButton::Left => 1,
-                        MouseButton::Middle => 2,
-                        MouseButton::Right => 3,
-                    };
-                    xdo.mouse_down(button)
-                        .map_err(|e| anyhow::anyhow!("xdo mouse down failed: {}", e))?;
-                    xdo.mouse_up(button)
-                        .map_err(|e| anyhow::anyhow!("xdo mouse up failed: {}", e))?;
-                }
-                InputAction::MouseDown => {
-                    if let (Some(x), Some(y)) = (event.x, event.y) {
-                        xdo.move_mouse(x, y, 0)
-                            .map_err(|e| anyhow::anyhow!("xdo move failed: {}", e))?;
-                    }
-                    let button = match event.button.unwrap_or(MouseButton::Left) {
-                        MouseButton::Left => 1,
-                        MouseButton::Middle => 2,
-                        MouseButton::Right => 3,
-                    };
-                    xdo.mouse_down(button)
-                        .map_err(|e| anyhow::anyhow!("xdo mouse down failed: {}", e))?;
-                }
-                InputAction::MouseUp => {
-                    let button = match event.button.unwrap_or(MouseButton::Left) {
-                        MouseButton::Left => 1,
-                        MouseButton::Middle => 2,
-                        MouseButton::Right => 3,
-                    };
-                    xdo.mouse_up(button)
-                        .map_err(|e| anyhow::anyhow!("xdo mouse up failed: {}", e))?;
-                }
-                InputAction::MouseScroll => {
-                    let y = event.scroll_y.unwrap_or(0.0) as i32;
-                    if y > 0 {
-                        xdo.mouse_down(4)
-                            .map_err(|e| anyhow::anyhow!("xdo scroll down failed: {}", e))?;
-                        xdo.mouse_up(4)
-                            .map_err(|e| anyhow::anyhow!("xdo scroll up failed: {}", e))?;
-                    } else if y < 0 {
-                        xdo.mouse_down(5)
-                            .map_err(|e| anyhow::anyhow!("xdo scroll up failed: {}", e))?;
-                        xdo.mouse_up(5)
-                            .map_err(|e| anyhow::anyhow!("xdo scroll down failed: {}", e))?;
-                    }
-                }
-                InputAction::KeyPress | InputAction::KeyDown | InputAction::KeyUp => {
-                    let key = event.key.clone().unwrap_or_default();
-                    let keyseq = linux_key_sequence(&key);
-                    if event.action != InputAction::KeyUp {
-                        xdo.send_keysequence_down(keyseq.as_str(), 0)
-                            .map_err(|e| anyhow::anyhow!("xdo key down failed: {}", e))?;
-                    }
-                    if event.action != InputAction::KeyDown {
-                        xdo.send_keysequence_up(keyseq.as_str(), 0)
-                            .map_err(|e| anyhow::anyhow!("xdo key up failed: {}", e))?;
-                    }
-                }
-            }
+                Ok(())
+            })?;
         }
 
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
