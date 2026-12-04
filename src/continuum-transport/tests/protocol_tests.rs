@@ -91,7 +91,7 @@ fn test_permissions_default() {
     assert!(perms.can_view);
     assert!(perms.can_control);
     assert!(perms.can_clipboard);
-    assert!(perms.can_file_transfer);
+    assert!(!perms.can_file_transfer);
     assert!(perms.can_audio);
 }
 

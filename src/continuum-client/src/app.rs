@@ -1,5 +1,6 @@
 use crate::clipboard::ClipboardMonitor;
 use crate::connection::{NetworkWorker, WorkerEvent};
+use crate::transferd::TransferDaemonPanel;
 use continuum_transport::client::ControlCommand;
 use eframe::egui;
 use std::net::SocketAddr;
@@ -19,6 +20,7 @@ pub struct ContinuumApp {
     show_sas_modal: bool,
     audio_enabled: bool,
     pending_file_path: Option<PathBuf>,
+    transferd: TransferDaemonPanel,
 }
 
 #[allow(dead_code)]
@@ -111,6 +113,7 @@ impl ContinuumApp {
             show_sas_modal: false,
             audio_enabled: true,
             pending_file_path: None,
+            transferd: TransferDaemonPanel::new(),
         }
     }
 }
@@ -238,6 +241,7 @@ impl eframe::App for ContinuumApp {
             self.render_disconnected(ctx, &msg);
         }
 
+        self.transferd.show(ctx);
         ctx.request_repaint_after(Duration::from_millis(16));
     }
 }
@@ -253,6 +257,11 @@ impl ContinuumApp {
                         .color(egui::Color32::from_rgb(140, 140, 150))
                         .size(12.0),
                 );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Files & Messages").clicked() {
+                        self.transferd.open();
+                    }
+                });
             });
         });
 
@@ -440,6 +449,9 @@ impl ContinuumApp {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label("Press Escape to disconnect");
+                    if ui.button("Files & Messages").clicked() {
+                        self.transferd.open();
+                    }
                 });
             });
         });

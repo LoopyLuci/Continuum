@@ -337,81 +337,9 @@ pub async fn send_clipboard_data(conn: &Connection, data: ClipboardData) -> Resu
     Ok(())
 }
 
-pub async fn send_file(conn: &Connection, path: &std::path::Path) -> Result<()> {
-    use sha2::{Digest, Sha256};
-    use std::io::{Read, Seek, SeekFrom};
-
-    let mut file = std::fs::File::open(path)?;
-    let file_size = file.metadata()?.len();
-    let filename = path
-        .file_name()
-        .ok_or_else(|| anyhow::anyhow!("Invalid file path"))?
-        .to_string_lossy()
-        .to_string();
-
-    let hash = {
-        let mut hasher = Sha256::new();
-        let mut buf = vec![0u8; 8192];
-        loop {
-            let n = file.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            hasher.update(&buf[..n]);
-        }
-        file.seek(SeekFrom::Start(0))?;
-        format!("{:x}", hasher.finalize())
-    };
-
-    let transfer_id = format!("tx-{}", chrono::Utc::now().timestamp_millis());
-
-    let (mut send, mut recv) = conn.open_bi().await?;
-    send.write_all(&(ApqStreamType::Intent as u32).to_be_bytes())
-        .await?;
-    let request = IntentMessage::FileRequest(FileTransferRequest {
-        filename,
-        file_size,
-        file_hash: hash,
-        direction: TransferDirection::Upload,
-    });
-    let payload = serde_json::to_vec(&request)?;
-    send.write_all(&(payload.len() as u32).to_be_bytes())
-        .await?;
-    send.write_all(&payload).await?;
-    let _ = read_intent_response(&mut recv).await?;
-
-    let chunk_size = 64 * 1024;
-    let mut offset = 0u64;
-    let mut buf = vec![0u8; chunk_size];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-
-        let chunk = IntentMessage::FileChunk(FileChunk {
-            transfer_id: transfer_id.clone(),
-            offset,
-            data: buf[..n].to_vec(),
-            is_last: offset + n as u64 >= file_size,
-        });
-        let (mut chunk_send, _chunk_recv) = conn.open_bi().await?;
-        chunk_send
-            .write_all(&(ApqStreamType::Intent as u32).to_be_bytes())
-            .await?;
-        let payload = serde_json::to_vec(&chunk)?;
-        chunk_send
-            .write_all(&(payload.len() as u32).to_be_bytes())
-            .await?;
-        chunk_send.write_all(&payload).await?;
-        let _ = chunk_send.finish();
-
-        offset += n as u64;
-        tracing::debug!(transfer = %transfer_id, offset = offset, total = file_size, "File chunk sent");
-    }
-
-    tracing::info!(file = %path.display(), size = file_size, "File transfer complete");
-    Ok(())
+/// Disabled legacy API. Use the authenticated TransferDaemon integration instead.
+pub async fn send_file(_conn: &Connection, _path: &std::path::Path) -> Result<()> {
+    anyhow::bail!("Direct Continuum file transfer is disabled; use TransferDaemon")
 }
 
 pub async fn read_frame(recv: &mut quinn::RecvStream) -> Result<(Vec<u8>, FrameSemantics)> {
