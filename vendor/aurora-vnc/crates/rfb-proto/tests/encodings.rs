@@ -427,7 +427,8 @@ fn byte_exact_vectors() {
         std::fs::write(&path, &text).unwrap();
     }
     let want = std::fs::read_to_string(&path)
-        .expect("vectors/encodings.txt (run with AURORA_BLESS=1 to create)");
+        .expect("vectors/encodings.txt (run with AURORA_BLESS=1 to create)")
+        .replace("\r\n", "\n");
     assert!(
         want == text,
         "encoder output changed; inspect and re-bless vectors/encodings.txt"
