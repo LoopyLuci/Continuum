@@ -7,7 +7,7 @@ pub struct InputInjector {
     #[cfg(target_os = "macos")]
     event_source: Option<core_graphics::event_source::CGEventSource>,
     #[cfg(target_os = "linux")]
-    xdo: Option<libxdo::Xdo>,
+    xdo: Option<libxdo::XDo>,
 }
 
 impl InputInjector {
@@ -35,7 +35,7 @@ impl InputInjector {
 
         #[cfg(target_os = "linux")]
         {
-            let xdo = libxdo::Xdo::new(None).ok();
+            let xdo = libxdo::XDo::new(None).ok();
             Ok(Self { xdo })
         }
 
@@ -307,11 +307,11 @@ impl InputInjector {
                     let key = event.key.clone().unwrap_or_default();
                     let keyseq = linux_key_sequence(&key);
                     if event.action != InputAction::KeyUp {
-                        xdo.keysequence_down(keyseq.as_str())
+                        xdo.send_keysequence_down(keyseq.as_str(), 0)
                             .map_err(|e| anyhow::anyhow!("xdo key down failed: {}", e))?;
                     }
                     if event.action != InputAction::KeyDown {
-                        xdo.keysequence_up(keyseq.as_str())
+                        xdo.send_keysequence_up(keyseq.as_str(), 0)
                             .map_err(|e| anyhow::anyhow!("xdo key up failed: {}", e))?;
                     }
                 }
@@ -493,7 +493,7 @@ fn linux_key_sequence(key: &str) -> String {
         "scrolllock" | "scroll_lock" => "Scroll_Lock",
         "printscreen" | "print_screen" => "Print",
         "pause" => "Pause",
-        _ => return key,
+        _ => return key.to_string(),
     };
     normalized.to_string()
 }

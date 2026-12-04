@@ -108,19 +108,21 @@ fn capture_scrap(monitor_id: u32) -> ContinuumResult<DynamicImage> {
     let display = scrap::Display::primary().map_err(|e| {
         ContinuumError::CaptureFailed(format!("scrap primary display failed: {}", e))
     })?;
-    let mut capturer = scrap::Capturer::new(&display)
+    let mut capturer = scrap::Capturer::new(display)
         .map_err(|e| ContinuumError::CaptureFailed(format!("scrap capturer failed: {}", e)))?;
 
-    let frame = capturer
-        .frame()
-        .map_err(|e| ContinuumError::CaptureFailed(format!("scrap frame capture failed: {}", e)))?;
-
-    let width = frame.width();
-    let height = frame.height();
+    let width = u32::try_from(capturer.width())
+        .map_err(|_| ContinuumError::CaptureFailed("scrap frame width exceeds u32".into()))?;
+    let height = u32::try_from(capturer.height())
+        .map_err(|_| ContinuumError::CaptureFailed("scrap frame height exceeds u32".into()))?;
     ensure!(
         width > 0 && height > 0,
         "scrap captured frame has zero dimensions"
     )?;
+
+    let frame = capturer
+        .frame()
+        .map_err(|e| ContinuumError::CaptureFailed(format!("scrap frame capture failed: {}", e)))?;
 
     ImageBuffer::from_raw(width, height, frame.to_vec())
         .map(DynamicImage::ImageRgba8)
