@@ -81,6 +81,12 @@ impl ChaosEngine {
     }
 }
 
+impl Default for ChaosEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,23 +100,21 @@ mod tests {
 
     #[test]
     fn test_chaos_engine_builder() {
-        let engine = ChaosEngine::new()
-            .with_network_conditions(NetworkConditions {
-                latency_ms: 50,
-                packet_loss_percent: 5.0,
-                ..Default::default()
-            });
+        let engine = ChaosEngine::new().with_network_conditions(NetworkConditions {
+            latency_ms: 50,
+            packet_loss_percent: 5.0,
+            ..Default::default()
+        });
 
         assert_eq!(engine.network_conditions().latency_ms, 50);
     }
 
     #[test]
     fn test_packet_loss_simulation() {
-        let engine = ChaosEngine::new()
-            .with_network_conditions(NetworkConditions {
-                packet_loss_percent: 100.0,
-                ..Default::default()
-            });
+        let engine = ChaosEngine::new().with_network_conditions(NetworkConditions {
+            packet_loss_percent: 100.0,
+            ..Default::default()
+        });
 
         // With 100% packet loss, all packets should be dropped
         assert!(engine.should_drop_packet());

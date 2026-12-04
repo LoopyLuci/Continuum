@@ -57,10 +57,13 @@ impl<S: Read + Write> Stream<S> {
         prefix: &[u8],
     ) -> Result<Self, TlsError> {
         let Stream::Plain(mut sock) = self else {
-            return Err(TlsError::Tls(rustls::Error::General("stream is already TLS".into())));
+            return Err(TlsError::Tls(rustls::Error::General(
+                "stream is already TLS".into(),
+            )));
         };
-        let name = ServerName::try_from(server_name.to_owned())
-            .map_err(|e| TlsError::Certificate(format!("invalid server name {server_name:?}: {e}")))?;
+        let name = ServerName::try_from(server_name.to_owned()).map_err(|e| {
+            TlsError::Certificate(format!("invalid server name {server_name:?}: {e}"))
+        })?;
         let mut conn = ClientConnection::new(config, name)?;
         feed_prefix!(conn, prefix);
         finish_handshake!(conn, sock);
@@ -68,9 +71,15 @@ impl<S: Read + Write> Stream<S> {
     }
 
     /// Runs a TLS 1.3 server handshake over the plain stream.
-    pub fn upgrade_server(self, config: Arc<rustls::ServerConfig>, prefix: &[u8]) -> Result<Self, TlsError> {
+    pub fn upgrade_server(
+        self,
+        config: Arc<rustls::ServerConfig>,
+        prefix: &[u8],
+    ) -> Result<Self, TlsError> {
         let Stream::Plain(mut sock) = self else {
-            return Err(TlsError::Tls(rustls::Error::General("stream is already TLS".into())));
+            return Err(TlsError::Tls(rustls::Error::General(
+                "stream is already TLS".into(),
+            )));
         };
         let mut conn = ServerConnection::new(config)?;
         feed_prefix!(conn, prefix);
@@ -191,14 +200,20 @@ pub fn connect<S: Read + Write>(
     loop {
         send(&mut stream, hs.take_output())?;
         if hs.needs_tls().is_some() {
-            let tls = tls.ok_or_else(|| TlsError::Certificate("VeNCrypt negotiated but no TLS config given".into()))?;
+            let tls = tls.ok_or_else(|| {
+                TlsError::Certificate("VeNCrypt negotiated but no TLS config given".into())
+            })?;
             stream = stream.upgrade_client(tls.config.clone(), &tls.server_name, &buf)?;
             buf.clear();
             hs.tls_established()?;
             continue;
         }
         if hs.is_done() {
-            return Ok(Connected { stream, handshake: hs, leftover: buf });
+            return Ok(Connected {
+                stream,
+                handshake: hs,
+                leftover: buf,
+            });
         }
         read_more(&mut stream, &mut buf)?;
         let used = hs.receive(&buf)?;
@@ -229,7 +244,9 @@ pub fn accept<S: Read + Write>(
     loop {
         send(&mut stream, hs.take_output())?;
         if hs.needs_tls().is_some() {
-            let tls = tls.clone().ok_or_else(|| TlsError::Certificate("VeNCrypt offered but no TLS config".into()))?;
+            let tls = tls.clone().ok_or_else(|| {
+                TlsError::Certificate("VeNCrypt offered but no TLS config".into())
+            })?;
             stream = stream.upgrade_server(tls, &buf)?;
             buf.clear();
             hs.tls_established()?;
@@ -243,7 +260,11 @@ pub fn accept<S: Read + Write>(
             continue;
         }
         if hs.is_done() {
-            return Ok(Accepted { stream, handshake: hs, leftover: buf });
+            return Ok(Accepted {
+                stream,
+                handshake: hs,
+                leftover: buf,
+            });
         }
         read_more(&mut stream, &mut buf)?;
         match hs.receive(&buf) {

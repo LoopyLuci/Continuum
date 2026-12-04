@@ -34,7 +34,8 @@ impl SelfSigned {
     /// IP addresses).
     pub fn generate(names: &[&str]) -> Result<Self, TlsError> {
         let names: Vec<String> = names.iter().map(|s| (*s).to_owned()).collect();
-        let ck = rcgen::generate_simple_self_signed(names).map_err(|e| TlsError::Certificate(e.to_string()))?;
+        let ck = rcgen::generate_simple_self_signed(names)
+            .map_err(|e| TlsError::Certificate(e.to_string()))?;
         let cert_der = ck.cert.der().clone();
         Ok(SelfSigned {
             cert_pem: ck.cert.pem(),
@@ -55,8 +56,15 @@ impl SelfSigned {
             let cert_der = crate::config::parse_certs(cert_pem.as_bytes())?
                 .into_iter()
                 .next()
-                .ok_or_else(|| TlsError::Certificate(format!("no certificate in {}", cert_path.display())))?;
-            return Ok(SelfSigned { sha256: fingerprint_sha256(&cert_der), cert_pem, key_pem, cert_der });
+                .ok_or_else(|| {
+                    TlsError::Certificate(format!("no certificate in {}", cert_path.display()))
+                })?;
+            return Ok(SelfSigned {
+                sha256: fingerprint_sha256(&cert_der),
+                cert_pem,
+                key_pem,
+                cert_der,
+            });
         }
         let s = Self::generate(names)?;
         fs::create_dir_all(dir)?;
@@ -85,12 +93,18 @@ pub fn fingerprint_sha256(cert_der: &[u8]) -> [u8; 32] {
 
 /// `AB:CD:...` form, as printed by `openssl x509 -fingerprint -sha256`.
 pub fn format_fingerprint(fp: &[u8; 32]) -> String {
-    fp.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
+    fp.iter()
+        .map(|b| format!("{b:02X}"))
+        .collect::<Vec<_>>()
+        .join(":")
 }
 
 /// Parses a SHA-256 fingerprint in hex, with or without `:` separators.
 pub fn parse_fingerprint(s: &str) -> Result<[u8; 32], TlsError> {
-    let hex: String = s.chars().filter(|c| *c != ':' && !c.is_whitespace()).collect();
+    let hex: String = s
+        .chars()
+        .filter(|c| *c != ':' && !c.is_whitespace())
+        .collect();
     let bad = || TlsError::Certificate(format!("not a SHA-256 fingerprint: {s:?}"));
     if hex.len() != 64 || !hex.is_ascii() {
         return Err(bad());

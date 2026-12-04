@@ -81,12 +81,26 @@ fn parse_fixture(bytes: &[u8]) -> Fixture {
         at += 4;
         let payload = bytes[at..at + len].to_vec();
         at += len;
-        rects.push(FixtureRect { x, y, width, height, payload });
+        rects.push(FixtureRect {
+            x,
+            y,
+            width,
+            height,
+            payload,
+        });
     }
     let width = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as u16;
     let height = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as u16;
-    assert_eq!(at + 8, bytes.len(), "the fixture has trailing bytes after its trailer");
-    Fixture { rects, width, height }
+    assert_eq!(
+        at + 8,
+        bytes.len(),
+        "the fixture has trailing bytes after its trailer"
+    );
+    Fixture {
+        rects,
+        width,
+        height,
+    }
 }
 
 const HEXTILE: &[u8] = include_bytes!("fixtures/qemu_hextile.bin");
@@ -115,11 +129,7 @@ fn pixels_digest(pixels: &[u32]) -> String {
 /// aurora's `0x00RRGGBB` picture as a Continuum BGRX32 framebuffer.
 fn continuum_from_rgb(pixels: &[u32], width: u16, height: u16) -> Framebuffer {
     let mut fb = Framebuffer::new(width, height);
-    for (dst, src) in fb
-        .pixels_mut()
-        .chunks_exact_mut(4)
-        .zip(pixels.iter())
-    {
+    for (dst, src) in fb.pixels_mut().chunks_exact_mut(4).zip(pixels.iter()) {
         // 0x00RRGGBB -> [B, G, R, A]
         dst[0] = (src & 0x0000_00ff) as u8;
         dst[1] = ((src >> 8) & 0xff) as u8;
@@ -175,7 +185,10 @@ fn both_fixtures_describe_a_full_1280x800_screen() {
             );
         }
         let payload: usize = fixture.rects.iter().map(|r| r.payload.len()).sum();
-        println!("{name:8} {:>3} rectangle(s), {payload:>6} payload bytes", fixture.rects.len());
+        println!(
+            "{name:8} {:>3} rectangle(s), {payload:>6} payload bytes",
+            fixture.rects.len()
+        );
     }
 }
 
@@ -216,7 +229,12 @@ fn captured_hextile_decodes_to_the_recorded_picture() {
     let pf = aurora_pf();
     let mut fb = AuroraFb::new(fixture.width, fixture.height);
     for r in &fixture.rects {
-        let rect = AuroraRect { x: r.x, y: r.y, width: r.width, height: r.height };
+        let rect = AuroraRect {
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+        };
         classic::decode_hextile(rect, &r.payload, &pf, &[], &mut fb)
             .unwrap_or_else(|e| panic!("a captured Hextile rectangle did not decode: {e}"));
     }
@@ -350,7 +368,12 @@ fn real_qemu_picture_round_trips_through_every_continuum_encoder() {
     let mut aurora_fb = AuroraFb::new(fixture.width, fixture.height);
     for r in &fixture.rects {
         classic::decode_hextile(
-            AuroraRect { x: r.x, y: r.y, width: r.width, height: r.height },
+            AuroraRect {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+            },
             &r.payload,
             &pf,
             &[],
@@ -365,31 +388,69 @@ fn real_qemu_picture_round_trips_through_every_continuum_encoder() {
     // block, a region with many colours, an edge-clipped region, and the whole
     // screen.
     let regions = [
-        ChangedRegion { x: 0, y: 0, width: 1280, height: 800 },
-        ChangedRegion { x: 0, y: 0, width: 16, height: 16 },
-        ChangedRegion { x: 100, y: 40, width: 640, height: 480 },
-        ChangedRegion { x: 1264, y: 784, width: 16, height: 16 },
-        ChangedRegion { x: 37, y: 91, width: 501, height: 333 },
+        ChangedRegion {
+            x: 0,
+            y: 0,
+            width: 1280,
+            height: 800,
+        },
+        ChangedRegion {
+            x: 0,
+            y: 0,
+            width: 16,
+            height: 16,
+        },
+        ChangedRegion {
+            x: 100,
+            y: 40,
+            width: 640,
+            height: 480,
+        },
+        ChangedRegion {
+            x: 1264,
+            y: 784,
+            width: 16,
+            height: 16,
+        },
+        ChangedRegion {
+            x: 37,
+            y: 91,
+            width: 501,
+            height: 333,
+        },
     ];
 
     for region in regions {
-        let expected = region_of(&source, fixture.width, &FixtureRect {
-            x: region.x,
-            y: region.y,
-            width: region.width,
-            height: region.height,
-            payload: Vec::new(),
-        });
+        let expected = region_of(
+            &source,
+            fixture.width,
+            &FixtureRect {
+                x: region.x,
+                y: region.y,
+                width: region.width,
+                height: region.height,
+                payload: Vec::new(),
+            },
+        );
 
         // --- Hextile ---
         let mut payload = Vec::new();
         fb.write_hextile_payload(&mut payload, &region, &ContinuumPf::BGRX32);
         let walked = classic::hextile_len(&payload, &pf, region.width, region.height)
             .expect("aurora accepted Continuum's Hextile framing");
-        assert_eq!(walked, Some(payload.len()), "hextile leftover for {region:?}");
+        assert_eq!(
+            walked,
+            Some(payload.len()),
+            "hextile leftover for {region:?}"
+        );
         let mut out = AuroraFb::new(fixture.width, fixture.height);
         classic::decode_hextile(
-            AuroraRect { x: region.x, y: region.y, width: region.width, height: region.height },
+            AuroraRect {
+                x: region.x,
+                y: region.y,
+                width: region.width,
+                height: region.height,
+            },
             &payload,
             &pf,
             &[],
@@ -398,24 +459,34 @@ fn real_qemu_picture_round_trips_through_every_continuum_encoder() {
         .expect("aurora decoded Continuum's Hextile");
         assert_pixels(
             &format!("hextile {region:?}"),
-            &region_of(out.pixels(), out.width(), &FixtureRect {
-                x: region.x,
-                y: region.y,
-                width: region.width,
-                height: region.height,
-                payload: Vec::new(),
-            }),
+            &region_of(
+                out.pixels(),
+                out.width(),
+                &FixtureRect {
+                    x: region.x,
+                    y: region.y,
+                    width: region.width,
+                    height: region.height,
+                    payload: Vec::new(),
+                },
+            ),
             &expected,
         );
 
         // --- RRE ---
         let mut payload = Vec::new();
         fb.write_rre_payload(&mut payload, &region, &ContinuumPf::BGRX32);
-        let walked = classic::rre_len(&payload, &pf).expect("aurora accepted Continuum's RRE framing");
+        let walked =
+            classic::rre_len(&payload, &pf).expect("aurora accepted Continuum's RRE framing");
         assert_eq!(walked, Some(payload.len()), "rre leftover for {region:?}");
         let mut out = AuroraFb::new(fixture.width, fixture.height);
         classic::decode_rre(
-            AuroraRect { x: region.x, y: region.y, width: region.width, height: region.height },
+            AuroraRect {
+                x: region.x,
+                y: region.y,
+                width: region.width,
+                height: region.height,
+            },
             &payload,
             &pf,
             &[],
@@ -424,13 +495,17 @@ fn real_qemu_picture_round_trips_through_every_continuum_encoder() {
         .expect("aurora decoded Continuum's RRE");
         assert_pixels(
             &format!("rre {region:?}"),
-            &region_of(out.pixels(), out.width(), &FixtureRect {
-                x: region.x,
-                y: region.y,
-                width: region.width,
-                height: region.height,
-                payload: Vec::new(),
-            }),
+            &region_of(
+                out.pixels(),
+                out.width(),
+                &FixtureRect {
+                    x: region.x,
+                    y: region.y,
+                    width: region.width,
+                    height: region.height,
+                    payload: Vec::new(),
+                },
+            ),
             &expected,
         );
 
@@ -444,7 +519,12 @@ fn real_qemu_picture_round_trips_through_every_continuum_encoder() {
         let mut decoder = TightDecoder::default();
         decoder
             .decode(
-                AuroraRect { x: region.x, y: region.y, width: region.width, height: region.height },
+                AuroraRect {
+                    x: region.x,
+                    y: region.y,
+                    width: region.width,
+                    height: region.height,
+                },
                 &payload,
                 &pf,
                 &[],
@@ -453,13 +533,17 @@ fn real_qemu_picture_round_trips_through_every_continuum_encoder() {
             .expect("aurora decoded Continuum's Tight");
         assert_pixels(
             &format!("tight {region:?}"),
-            &region_of(out.pixels(), out.width(), &FixtureRect {
-                x: region.x,
-                y: region.y,
-                width: region.width,
-                height: region.height,
-                payload: Vec::new(),
-            }),
+            &region_of(
+                out.pixels(),
+                out.width(),
+                &FixtureRect {
+                    x: region.x,
+                    y: region.y,
+                    width: region.width,
+                    height: region.height,
+                    payload: Vec::new(),
+                },
+            ),
             &expected,
         );
 
@@ -484,7 +568,12 @@ fn real_qemu_content_keeps_every_colour_through_rre() {
     let mut aurora_fb = AuroraFb::new(fixture.width, fixture.height);
     for r in &fixture.rects {
         classic::decode_hextile(
-            AuroraRect { x: r.x, y: r.y, width: r.width, height: r.height },
+            AuroraRect {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+            },
             &r.payload,
             &pf,
             &[],
@@ -497,11 +586,22 @@ fn real_qemu_content_keeps_every_colour_through_rre() {
 
     // Count the distinct colours in a window of the real screen, so the test
     // cannot quietly become a solid-block test that RRE trivially passes.
-    let region = ChangedRegion { x: 200, y: 150, width: 240, height: 180 };
+    let region = ChangedRegion {
+        x: 200,
+        y: 150,
+        width: 240,
+        height: 180,
+    };
     let expected = region_of(
         &source,
         fixture.width,
-        &FixtureRect { x: region.x, y: region.y, width: region.width, height: region.height, payload: Vec::new() },
+        &FixtureRect {
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height,
+            payload: Vec::new(),
+        },
     );
     let mut distinct: std::collections::HashSet<u32> = std::collections::HashSet::new();
     for p in &expected {
@@ -517,7 +617,12 @@ fn real_qemu_content_keeps_every_colour_through_rre() {
     fb.write_rre_payload(&mut payload, &region, &ContinuumPf::BGRX32);
     let mut out = AuroraFb::new(fixture.width, fixture.height);
     classic::decode_rre(
-        AuroraRect { x: region.x, y: region.y, width: region.width, height: region.height },
+        AuroraRect {
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height,
+        },
         &payload,
         &pf,
         &[],
@@ -527,7 +632,13 @@ fn real_qemu_content_keeps_every_colour_through_rre() {
     let got = region_of(
         out.pixels(),
         out.width(),
-        &FixtureRect { x: region.x, y: region.y, width: region.width, height: region.height, payload: Vec::new() },
+        &FixtureRect {
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height,
+            payload: Vec::new(),
+        },
     );
     assert_pixels("rre on real multi-colour content", &got, &expected);
     println!(
@@ -563,7 +674,12 @@ fn captured_tight_is_consumed_exactly_and_decodes_to_the_recorded_picture() {
         );
         decoder
             .decode(
-                AuroraRect { x: r.x, y: r.y, width: r.width, height: r.height },
+                AuroraRect {
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                },
                 &r.payload,
                 &pf,
                 &[],
@@ -595,7 +711,9 @@ fn captured_tight_is_consumed_exactly_and_decodes_to_the_recorded_picture() {
 /// it against these fixtures, which is the whole point of having them.
 #[test]
 fn continuum_ships_no_rectangle_decoders() {
-    let rfb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("rfb");
+    let rfb = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("rfb");
     let mut found_decode = Vec::new();
     for entry in std::fs::read_dir(&rfb).expect("src/rfb is readable") {
         let path = entry.expect("directory entry").path();
@@ -621,4 +739,3 @@ fn continuum_ships_no_rectangle_decoders() {
     );
     println!("confirmed: no Hextile, RRE or Tight decoder in src/rfb");
 }
-

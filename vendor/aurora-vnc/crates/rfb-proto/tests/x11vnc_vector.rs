@@ -11,7 +11,10 @@ struct Vector {
 }
 
 fn load() -> Vector {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../interop/vectors/x11vnc-rfb38-none-raw.txt");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../interop/vectors/x11vnc-rfb38-none-raw.txt"
+    );
     let text = std::fs::read_to_string(path).expect("vector file");
     let mut lines = Vec::new();
     let mut elided = 0;
@@ -34,7 +37,10 @@ fn load() -> Vector {
     // The marker may be split across tokens: "...(+255936" "bytes)".
     if elided == 0 {
         if let Some(i) = text.find("...(+") {
-            let digits: String = text[i + 5..].chars().take_while(|c| c.is_ascii_digit()).collect();
+            let digits: String = text[i + 5..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
             elided = digits.parse().unwrap_or(0);
         }
     }
@@ -42,7 +48,11 @@ fn load() -> Vector {
 }
 
 fn side(v: &Vector, server: bool) -> Vec<Vec<u8>> {
-    v.lines.iter().filter(|(s, _)| *s == server).map(|(_, b)| b.clone()).collect()
+    v.lines
+        .iter()
+        .filter(|(s, _)| *s == server)
+        .map(|(_, b)| b.clone())
+        .collect()
 }
 
 #[test]
@@ -67,7 +77,10 @@ fn client_handshake_reproduces_x11vnc_session() {
     assert_eq!(hs.version(), Some(Version::V3_8));
 
     let expected: Vec<u8> = client_lines[..3].concat();
-    assert_eq!(client_out, expected, "client handshake bytes differ from what x11vnc accepted");
+    assert_eq!(
+        client_out, expected,
+        "client handshake bytes differ from what x11vnc accepted"
+    );
 
     let si = hs.server_init().unwrap().clone();
     assert_eq!((si.width, si.height), (320, 200));
@@ -79,7 +92,13 @@ fn client_handshake_reproduces_x11vnc_session() {
     ClientMessage::SetEncodings(vec![Encoding::Raw]).encode(&mut buf);
     assert_eq!(buf, client_lines[3]);
     buf.clear();
-    let req = ClientMessage::FramebufferUpdateRequest { incremental: false, x: 0, y: 0, width: 320, height: 200 };
+    let req = ClientMessage::FramebufferUpdateRequest {
+        incremental: false,
+        x: 0,
+        y: 0,
+        width: 320,
+        height: 200,
+    };
     req.encode(&mut buf);
     assert_eq!(buf, client_lines[4]);
     assert_eq!(ClientMessage::decode(&buf, &limits).unwrap(), (req, 10));
@@ -89,7 +108,16 @@ fn client_handshake_reproduces_x11vnc_session() {
     let (msg, n1) = ServerMessage::decode(&rest, &limits).unwrap();
     assert_eq!(msg, ServerMessage::FramebufferUpdate { num_rects: 1 });
     let (rect, n2) = RectHeader::decode(&rest[n1..]).unwrap();
-    assert_eq!(rect, RectHeader { x: 0, y: 0, width: 320, height: 200, encoding: Encoding::Raw });
+    assert_eq!(
+        rect,
+        RectHeader {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 200,
+            encoding: Encoding::Raw
+        }
+    );
     let payload_seen = rest.len() - n1 - n2 + v.elided;
     assert_eq!(rect.raw_payload_len(&si.pixel_format), payload_seen);
 }

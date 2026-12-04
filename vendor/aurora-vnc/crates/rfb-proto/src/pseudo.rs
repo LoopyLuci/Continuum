@@ -34,7 +34,14 @@ impl Screen {
 
     /// One screen covering a whole `width x height` framebuffer.
     pub fn whole(id: u32, width: u16, height: u16) -> Self {
-        Screen { id, x: 0, y: 0, width, height, flags: 0 }
+        Screen {
+            id,
+            x: 0,
+            y: 0,
+            width,
+            height,
+            flags: 0,
+        }
     }
 
     pub fn encode(&self, out: &mut Vec<u8>) {
@@ -47,7 +54,14 @@ impl Screen {
     }
 
     pub fn read(r: &mut Reader<'_>) -> Result<Self, DecodeError> {
-        Ok(Screen { id: r.u32()?, x: r.u16()?, y: r.u16()?, width: r.u16()?, height: r.u16()?, flags: r.u32()? })
+        Ok(Screen {
+            id: r.u32()?,
+            x: r.u16()?,
+            y: r.u16()?,
+            width: r.u16()?,
+            height: r.u16()?,
+            flags: r.u32()?,
+        })
     }
 }
 
@@ -75,7 +89,10 @@ pub fn validate_layout(width: u16, height: u16, screens: &[Screen]) -> Result<()
         if u32::from(s.x) + u32::from(s.width) > u32::from(width)
             || u32::from(s.y) + u32::from(s.height) > u32::from(height)
         {
-            return Err(format!("screen {} lies outside the {width}x{height} framebuffer", s.id));
+            return Err(format!(
+                "screen {} lies outside the {width}x{height} framebuffer",
+                s.id
+            ));
         }
         if screens[..i].iter().any(|o| o.id == s.id) {
             return Err(format!("screen id {} appears twice", s.id));
@@ -145,7 +162,13 @@ impl ExtendedDesktopSize {
         let n = r.u8()?;
         r.skip(3)?;
         let screens = read_screens(&mut r, n)?;
-        let eds = ExtendedDesktopSize { reason: h.x, status: h.y, width: h.width, height: h.height, screens };
+        let eds = ExtendedDesktopSize {
+            reason: h.x,
+            status: h.y,
+            width: h.width,
+            height: h.height,
+            screens,
+        };
         Ok((eds, r.consumed()))
     }
 }
@@ -181,7 +204,13 @@ pub struct Cursor {
 
 impl Cursor {
     pub fn header(&self) -> RectHeader {
-        RectHeader { x: self.hot_x, y: self.hot_y, width: self.width, height: self.height, encoding: Encoding::Cursor }
+        RectHeader {
+            x: self.hot_x,
+            y: self.hot_y,
+            width: self.width,
+            height: self.height,
+            encoding: Encoding::Cursor,
+        }
     }
 
     /// Whether pixel (x, y) is visible according to the mask.
@@ -191,7 +220,10 @@ impl Cursor {
     }
 
     pub fn encode(&self, pf: &PixelFormat, out: &mut Vec<u8>) {
-        assert_eq!(self.pixels.len(), usize::from(self.width) * usize::from(self.height));
+        assert_eq!(
+            self.pixels.len(),
+            usize::from(self.width) * usize::from(self.height)
+        );
         assert_eq!(self.mask.len(), cursor_mask_len(self.width, self.height));
         self.header().encode(out);
         let codec = crate::encodings::PixelCodec::new(pf);
@@ -201,7 +233,12 @@ impl Cursor {
         out.extend_from_slice(&self.mask);
     }
 
-    pub fn decode(h: &RectHeader, pf: &PixelFormat, buf: &[u8], limits: &Limits) -> Result<(Self, usize), DecodeError> {
+    pub fn decode(
+        h: &RectHeader,
+        pf: &PixelFormat,
+        buf: &[u8],
+        limits: &Limits,
+    ) -> Result<(Self, usize), DecodeError> {
         check_cursor_size(h.width, h.height, limits)?;
         let n = usize::from(h.width) * usize::from(h.height);
         let bpp = pf.bytes_per_pixel();
@@ -210,7 +247,14 @@ impl Cursor {
         let mask = r.bytes(cursor_mask_len(h.width, h.height))?.to_vec();
         let codec = crate::encodings::PixelCodec::new(pf);
         let pixels = px.chunks_exact(bpp).map(|c| codec.get_pixel(c)).collect();
-        let c = Cursor { hot_x: h.x, hot_y: h.y, width: h.width, height: h.height, pixels, mask };
+        let c = Cursor {
+            hot_x: h.x,
+            hot_y: h.y,
+            width: h.width,
+            height: h.height,
+            pixels,
+            mask,
+        };
         Ok((c, r.consumed()))
     }
 }
@@ -239,7 +283,10 @@ impl AlphaCursor {
     }
 
     pub fn encode(&self, out: &mut Vec<u8>) {
-        assert_eq!(self.rgba.len(), usize::from(self.width) * usize::from(self.height) * 4);
+        assert_eq!(
+            self.rgba.len(),
+            usize::from(self.width) * usize::from(self.height) * 4
+        );
         self.header().encode(out);
         out.put_i32(Encoding::Raw.code());
         out.extend_from_slice(&self.rgba);
@@ -247,15 +294,29 @@ impl AlphaCursor {
 
     /// Only Raw is accepted inside; other encodings are refused as Invalid
     /// (Aurora clients never advertise this pseudo-encoding with others).
-    pub fn decode(h: &RectHeader, buf: &[u8], limits: &Limits) -> Result<(Self, usize), DecodeError> {
+    pub fn decode(
+        h: &RectHeader,
+        buf: &[u8],
+        limits: &Limits,
+    ) -> Result<(Self, usize), DecodeError> {
         check_cursor_size(h.width, h.height, limits)?;
         let mut r = Reader::new(buf);
         let inner = Encoding::from_code(r.i32()?);
         if inner != Encoding::Raw {
-            return Err(DecodeError::Invalid(format!("cursor with alpha in {inner:?} is not supported (only Raw)")));
+            return Err(DecodeError::Invalid(format!(
+                "cursor with alpha in {inner:?} is not supported (only Raw)"
+            )));
         }
-        let rgba = r.bytes(usize::from(h.width) * usize::from(h.height) * 4)?.to_vec();
-        let c = AlphaCursor { hot_x: h.x, hot_y: h.y, width: h.width, height: h.height, rgba };
+        let rgba = r
+            .bytes(usize::from(h.width) * usize::from(h.height) * 4)?
+            .to_vec();
+        let c = AlphaCursor {
+            hot_x: h.x,
+            hot_y: h.y,
+            width: h.width,
+            height: h.height,
+            rgba,
+        };
         Ok((c, r.consumed()))
     }
 }
@@ -273,17 +334,30 @@ mod tests {
             height: 1080,
             screens: vec![
                 Screen::whole(7, 1280, 1080),
-                Screen { id: 9, x: 1280, y: 0, width: 640, height: 480, flags: 1 },
+                Screen {
+                    id: 9,
+                    x: 1280,
+                    y: 0,
+                    width: 640,
+                    height: 480,
+                    flags: 1,
+                },
             ],
         };
         let mut out = Vec::new();
         eds.encode(&mut out);
         assert_eq!(out.len(), 12 + 4 + 2 * 16);
         let (h, n) = RectHeader::decode(&out).unwrap();
-        assert_eq!((h.x, h.y, h.encoding), (1, 3, Encoding::ExtendedDesktopSize));
+        assert_eq!(
+            (h.x, h.y, h.encoding),
+            (1, 3, Encoding::ExtendedDesktopSize)
+        );
         let (back, used) = ExtendedDesktopSize::decode(&h, &out[n..]).unwrap();
         assert_eq!((back, used), (eds, out.len() - n));
-        assert_eq!(ExtendedDesktopSize::decode(&h, &out[n..n + 10]), Err(DecodeError::Incomplete { needed: 36 }));
+        assert_eq!(
+            ExtendedDesktopSize::decode(&h, &out[n..n + 10]),
+            Err(DecodeError::Incomplete { needed: 36 })
+        );
     }
 
     #[test]
@@ -292,7 +366,12 @@ mod tests {
         assert!(validate_layout(100, 50, &ok).is_ok());
         assert!(validate_layout(100, 50, &[]).is_err());
         assert!(validate_layout(99, 50, &ok).is_err());
-        assert!(validate_layout(100, 50, &[Screen::whole(1, 50, 50), Screen::whole(1, 10, 10)]).is_err());
+        assert!(validate_layout(
+            100,
+            50,
+            &[Screen::whole(1, 50, 50), Screen::whole(1, 10, 10)]
+        )
+        .is_err());
         assert!(validate_layout(100, 50, &[Screen { width: 0, ..ok[0] }]).is_err());
         assert!(validate_layout(0, 0, &ok).is_err());
         let many: Vec<Screen> = (0..256).map(|i| Screen::whole(i, 1, 1)).collect();
@@ -315,19 +394,40 @@ mod tests {
         assert_eq!(out.len(), 12 + 18 * 4 + 4);
         let (h, n) = RectHeader::decode(&out).unwrap();
         let limits = Limits::default();
-        assert_eq!(Cursor::decode(&h, &pf, &out[n..], &limits).unwrap(), (c.clone(), out.len() - n));
+        assert_eq!(
+            Cursor::decode(&h, &pf, &out[n..], &limits).unwrap(),
+            (c.clone(), out.len() - n)
+        );
         assert!(c.visible(8, 0) && !c.visible(0, 1));
-        let tiny = Limits { max_cursor_size: 8, ..limits };
-        assert!(matches!(Cursor::decode(&h, &pf, &out[n..], &tiny), Err(DecodeError::Invalid(_))));
+        let tiny = Limits {
+            max_cursor_size: 8,
+            ..limits
+        };
+        assert!(matches!(
+            Cursor::decode(&h, &pf, &out[n..], &tiny),
+            Err(DecodeError::Invalid(_))
+        ));
 
-        let a = AlphaCursor { hot_x: 0, hot_y: 3, width: 2, height: 2, rgba: (0..16).collect() };
+        let a = AlphaCursor {
+            hot_x: 0,
+            hot_y: 3,
+            width: 2,
+            height: 2,
+            rgba: (0..16).collect(),
+        };
         let mut out = Vec::new();
         a.encode(&mut out);
         let (h, n) = RectHeader::decode(&out).unwrap();
         assert_eq!(h.encoding, Encoding::CursorWithAlpha);
-        assert_eq!(AlphaCursor::decode(&h, &out[n..], &limits).unwrap(), (a, out.len() - n));
+        assert_eq!(
+            AlphaCursor::decode(&h, &out[n..], &limits).unwrap(),
+            (a, out.len() - n)
+        );
         let mut zrle = out.clone();
         zrle[n..n + 4].copy_from_slice(&16i32.to_be_bytes());
-        assert!(matches!(AlphaCursor::decode(&h, &zrle[n..], &limits), Err(DecodeError::Invalid(_))));
+        assert!(matches!(
+            AlphaCursor::decode(&h, &zrle[n..], &limits),
+            Err(DecodeError::Invalid(_))
+        ));
     }
 }

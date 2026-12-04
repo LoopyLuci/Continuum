@@ -102,12 +102,21 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 fn setup() -> Option<PathBuf> {
-    let novnc = std::env::var_os("AURORA_NOVNC_DIR").map(PathBuf::from).unwrap_or_else(|| "/usr/share/novnc".into());
+    let novnc = std::env::var_os("AURORA_NOVNC_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/usr/share/novnc".into());
     if !novnc.join("core/decoders/zrle.js").exists() {
-        skip(format_args!("noVNC not found at {} (set AURORA_NOVNC_DIR)", novnc.display()));
+        skip(format_args!(
+            "noVNC not found at {} (set AURORA_NOVNC_DIR)",
+            novnc.display()
+        ));
         return None;
     }
-    if !Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success()) {
+    if !Command::new("node")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+    {
         skip(format_args!("node not installed"));
         return None;
     }
@@ -118,7 +127,11 @@ fn setup() -> Option<PathBuf> {
     fs::write(dir.join("package.json"), r#"{"type":"module"}"#).expect("write harness files");
     fs::write(dir.join("harness.js"), HARNESS).expect("write harness files");
     // noVNC's logging module expects a browser `window`; it is imported first.
-    fs::write(dir.join("browser-shim.js"), "globalThis.window = globalThis;\n").expect("write harness files");
+    fs::write(
+        dir.join("browser-shim.js"),
+        "globalThis.window = globalThis;\n",
+    )
+    .expect("write harness files");
     Some(dir)
 }
 
@@ -137,19 +150,27 @@ const NOVNC: PixelFormat = PixelFormat {
 };
 
 fn picture(rng: &mut Rng, w: usize, h: usize) -> Vec<u32> {
-    let colours: Vec<u32> =
-        (0..[1, 2, 4, 16, 40, 200, 100_000][rng.below(7) as usize]).map(|_| rng.next() as u32 & 0xffffff).collect();
+    let colours: Vec<u32> = (0..[1, 2, 4, 16, 40, 200, 100_000][rng.below(7) as usize])
+        .map(|_| rng.next() as u32 & 0xffffff)
+        .collect();
     match rng.below(4) {
-        0 => (0..w * h).map(|_| colours[rng.below(colours.len() as u64) as usize]).collect(),
+        0 => (0..w * h)
+            .map(|_| colours[rng.below(colours.len() as u64) as usize])
+            .collect(),
         1 => {
             let mut px = Vec::new();
             while px.len() < w * h {
                 let v = colours[rng.below(colours.len() as u64) as usize];
-                px.extend(std::iter::repeat_n(v, (1 + rng.below(300) as usize).min(w * h - px.len())));
+                px.extend(std::iter::repeat_n(
+                    v,
+                    (1 + rng.below(300) as usize).min(w * h - px.len()),
+                ));
             }
             px
         }
-        2 => (0..w * h).map(|i| (((i % w) * 255 / w.max(1)) | (((i / w) * 255 / h.max(1)) << 8)) as u32).collect(),
+        2 => (0..w * h)
+            .map(|i| (((i % w) * 255 / w.max(1)) | (((i / w) * 255 / h.max(1)) << 8)) as u32)
+            .collect(),
         _ => (0..w * h).map(|_| rng.next() as u32 & 0xffffff).collect(),
     }
 }
@@ -167,10 +188,21 @@ fn novnc_decodes_our_zrle_tight_copyrect_and_raw_exactly() {
     for i in 0..160 {
         let w = 1 + rng.below(fw as u64 - 1) as usize;
         let h = 1 + rng.below(fh as u64 - 1) as usize;
-        let (x, y) = (rng.below((fw - w + 1) as u64) as usize, rng.below((fh - h + 1) as u64) as usize);
-        let enc = [Encoding::Zrle, Encoding::Tight, Encoding::CopyRect, Encoding::Raw][i % 4];
+        let (x, y) = (
+            rng.below((fw - w + 1) as u64) as usize,
+            rng.below((fh - h + 1) as u64) as usize,
+        );
+        let enc = [
+            Encoding::Zrle,
+            Encoding::Tight,
+            Encoding::CopyRect,
+            Encoding::Raw,
+        ][i % 4];
         if enc == Encoding::CopyRect {
-            let (sx, sy) = (rng.below((fw - w + 1) as u64) as usize, rng.below((fh - h + 1) as u64) as usize);
+            let (sx, sy) = (
+                rng.below((fw - w + 1) as u64) as usize,
+                rng.below((fh - h + 1) as u64) as usize,
+            );
             copyrect::encode(sx as u16, sy as u16, &mut stream);
             rects.push(format!("[{x},{y},{w},{h},1]"));
             let old = fb.clone();
@@ -191,8 +223,15 @@ fn novnc_decodes_our_zrle_tight_copyrect_and_raw_exactly() {
             }
             Encoding::Tight => {
                 for (sx, sy, sw, sh) in tight::split(0, 0, w as u16, h as u16) {
-                    let (sx, sy, sw, sh) = (usize::from(sx), usize::from(sy), usize::from(sw), usize::from(sh));
-                    let sub: Vec<u32> = (sy..sy + sh).flat_map(|r| px[r * w + sx..r * w + sx + sw].to_vec()).collect();
+                    let (sx, sy, sw, sh) = (
+                        usize::from(sx),
+                        usize::from(sy),
+                        usize::from(sw),
+                        usize::from(sh),
+                    );
+                    let sub: Vec<u32> = (sy..sy + sh)
+                        .flat_map(|r| px[r * w + sx..r * w + sx + sw].to_vec())
+                        .collect();
                     tight_enc.encode(&NOVNC, sw as u16, sh as u16, &sub, &mut stream);
                     rects.push(format!("[{},{},{sw},{sh},7]", x + sx, y + sy));
                 }
@@ -207,12 +246,26 @@ fn novnc_decodes_our_zrle_tight_copyrect_and_raw_exactly() {
     fs::write(dir.join("rects.json"), format!("[{}]", rects.join(","))).unwrap();
     let out = Command::new("node")
         .current_dir(&dir)
-        .args(["harness.js", "stream.bin", "rects.json", "fb.bin", &fw.to_string(), &fh.to_string()])
+        .args([
+            "harness.js",
+            "stream.bin",
+            "rects.json",
+            "fb.bin",
+            &fw.to_string(),
+            &fh.to_string(),
+        ])
         .output()
         .unwrap();
-    assert!(out.status.success(), "noVNC harness failed:\n{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "noVNC harness failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let got = fs::read(dir.join("fb.bin")).unwrap();
-    let want: Vec<u8> = fb.iter().flat_map(|&v| [v as u8, (v >> 8) as u8, (v >> 16) as u8, 255]).collect();
+    let want: Vec<u8> = fb
+        .iter()
+        .flat_map(|&v| [v as u8, (v >> 8) as u8, (v >> 16) as u8, 255])
+        .collect();
     let first_bad = got.chunks(4).zip(want.chunks(4)).position(|(a, b)| a != b);
     assert!(
         first_bad.is_none(),
@@ -221,7 +274,11 @@ fn novnc_decodes_our_zrle_tight_copyrect_and_raw_exactly() {
         &got[first_bad.unwrap() * 4..][..4],
         &want[first_bad.unwrap() * 4..][..4]
     );
-    eprintln!("noVNC rebuilt {} rects ({} bytes) pixel-exact", rects.len(), stream.len());
+    eprintln!(
+        "noVNC rebuilt {} rects ({} bytes) pixel-exact",
+        rects.len(),
+        stream.len()
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 

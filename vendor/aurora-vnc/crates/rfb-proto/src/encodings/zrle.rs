@@ -139,14 +139,29 @@ pub struct ZrleEncoder {
 impl ZrleEncoder {
     /// `level`: zlib level 0-9 (the client's compression-level hint).
     pub fn new(level: u8) -> Self {
-        ZrleEncoder { z: Deflater::new(level), tiles: Vec::new(), tile: Vec::with_capacity(TILE * TILE) }
+        ZrleEncoder {
+            z: Deflater::new(level),
+            tiles: Vec::new(),
+            tile: Vec::with_capacity(TILE * TILE),
+        }
     }
 
     /// Appends the ZRLE payload (length + zlib data) for a `width` x
     /// `height` rectangle of pixel values in `pf`, row-major.
-    pub fn encode(&mut self, pf: &PixelFormat, width: u16, height: u16, pixels: &[u32], out: &mut Vec<u8>) {
+    pub fn encode(
+        &mut self,
+        pf: &PixelFormat,
+        width: u16,
+        height: u16,
+        pixels: &[u32],
+        out: &mut Vec<u8>,
+    ) {
         let (w, h) = (usize::from(width), usize::from(height));
-        assert_eq!(pixels.len(), w * h, "pixel count does not match the rectangle");
+        assert_eq!(
+            pixels.len(),
+            w * h,
+            "pixel count does not match the rectangle"
+        );
         let c = PixelCodec::new(pf);
         self.tiles.clear();
         for ty in (0..h).step_by(TILE) {
@@ -155,7 +170,8 @@ impl ZrleEncoder {
                 let tw = TILE.min(w - tx);
                 self.tile.clear();
                 for y in ty..ty + th {
-                    self.tile.extend_from_slice(&pixels[y * w + tx..y * w + tx + tw]);
+                    self.tile
+                        .extend_from_slice(&pixels[y * w + tx..y * w + tx + tw]);
                 }
                 encode_tile(&c, &self.tile, tw, &mut self.tiles);
             }
@@ -182,7 +198,10 @@ struct Cursor<'a> {
 impl<'a> Cursor<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], DecodeError> {
         let end = self.pos + n;
-        let s = self.b.get(self.pos..end).ok_or_else(|| DecodeError::Invalid("ZRLE tile data ends early".into()))?;
+        let s = self
+            .b
+            .get(self.pos..end)
+            .ok_or_else(|| DecodeError::Invalid("ZRLE tile data ends early".into()))?;
         self.pos = end;
         Ok(s)
     }
@@ -195,7 +214,9 @@ impl<'a> Cursor<'a> {
             let b = self.u8()?;
             len += usize::from(b);
             if len > left {
-                return Err(DecodeError::Invalid("ZRLE run past the end of its tile".into()));
+                return Err(DecodeError::Invalid(
+                    "ZRLE run past the end of its tile".into(),
+                ));
             }
             if b != 255 {
                 return Ok(len);
@@ -239,7 +260,11 @@ impl ZrleDecoder {
                 let mut tile = Vec::with_capacity(n);
                 let sub = cur.u8()?;
                 let read_pal = |cur: &mut Cursor<'_>, k: usize| -> Result<Vec<u32>, DecodeError> {
-                    Ok(cur.take(k * cp)?.chunks_exact(cp).map(|b| c.get_cpixel(b)).collect())
+                    Ok(cur
+                        .take(k * cp)?
+                        .chunks_exact(cp)
+                        .map(|b| c.get_cpixel(b))
+                        .collect())
                 };
                 match sub {
                     0 => tile.extend(cur.take(n * cp)?.chunks_exact(cp).map(|b| c.get_cpixel(b))),
@@ -260,9 +285,9 @@ impl ZrleDecoder {
                             for x in 0..tw {
                                 let bit = x * bits;
                                 let i = (row[bit / 8] >> (8 - bits - bit % 8)) & ((1 << bits) - 1);
-                                let v = *pal
-                                    .get(usize::from(i))
-                                    .ok_or_else(|| DecodeError::Invalid("ZRLE palette index out of range".into()))?;
+                                let v = *pal.get(usize::from(i)).ok_or_else(|| {
+                                    DecodeError::Invalid("ZRLE palette index out of range".into())
+                                })?;
                                 tile.push(v);
                             }
                         }
@@ -278,14 +303,22 @@ impl ZrleDecoder {
                         let pal = read_pal(&mut cur, usize::from(sub - 128))?;
                         while tile.len() < n {
                             let b = cur.u8()?;
-                            let v = *pal
-                                .get(usize::from(b & 0x7f))
-                                .ok_or_else(|| DecodeError::Invalid("ZRLE palette index out of range".into()))?;
-                            let len = if b & 0x80 != 0 { cur.run_len(n - tile.len())? } else { 1 };
+                            let v = *pal.get(usize::from(b & 0x7f)).ok_or_else(|| {
+                                DecodeError::Invalid("ZRLE palette index out of range".into())
+                            })?;
+                            let len = if b & 0x80 != 0 {
+                                cur.run_len(n - tile.len())?
+                            } else {
+                                1
+                            };
                             tile.resize(tile.len() + len, v);
                         }
                     }
-                    s => return Err(DecodeError::Invalid(format!("ZRLE subencoding {s} is not defined"))),
+                    s => {
+                        return Err(DecodeError::Invalid(format!(
+                            "ZRLE subencoding {s} is not defined"
+                        )))
+                    }
                 }
                 for (row, chunk) in tile.chunks_exact(tw).enumerate() {
                     let at = (ty + row) * w + tx;
@@ -294,7 +327,9 @@ impl ZrleDecoder {
             }
         }
         if cur.pos != raw.len() {
-            return Err(DecodeError::Invalid("ZRLE data continues past the last tile".into()));
+            return Err(DecodeError::Invalid(
+                "ZRLE data continues past the last tile".into(),
+            ));
         }
         Ok((px, consumed))
     }

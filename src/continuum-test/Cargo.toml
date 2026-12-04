@@ -2,10 +2,14 @@
 name = "continuum-test"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [[bin]]
 name = "continuum-test"
 path = "src/main.rs"
+
+[features]
+audio = ["continuum-transport/audio"]
 
 [dependencies]
 anyhow.workspace = true
