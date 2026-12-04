@@ -1,5 +1,8 @@
-use crate::types::{InputAction, ModifierKeys, MouseButton, RemoteInputEvent};
+use crate::types::{InputAction, MouseButton, RemoteInputEvent};
 use anyhow::Result;
+
+#[cfg(target_os = "windows")]
+use crate::types::ModifierKeys;
 
 #[cfg(target_os = "linux")]
 thread_local! {
@@ -239,15 +242,16 @@ impl InputInjector {
 
         #[cfg(target_os = "linux")]
         {
-            LINUX_XDO.with(|slot| {
+            LINUX_XDO.with(|slot| -> Result<()> {
                 let mut slot = slot.borrow_mut();
                 if slot.is_none() {
-                    *slot = libxdo::XDo::new(None).ok();
+                    *slot = Some(libxdo::XDo::new(None).map_err(|e| {
+                        anyhow::anyhow!("Failed to initialize input injector: {}", e)
+                    })?);
                 }
 
                 let Some(xdo) = slot.as_ref() else {
-                    tracing::debug!("Input event dropped: no Linux xdo instance available");
-                    return Ok(());
+                    return Err(anyhow::anyhow!("Linux input injector was not initialized"));
                 };
 
                 match event.action {

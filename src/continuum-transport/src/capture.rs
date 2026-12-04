@@ -115,9 +115,9 @@ fn capture_scrap(monitor_id: u32) -> ContinuumResult<DynamicImage> {
         .map_err(|_| ContinuumError::CaptureFailed("scrap frame width exceeds u32".into()))?;
     let height = u32::try_from(capturer.height())
         .map_err(|_| ContinuumError::CaptureFailed("scrap frame height exceeds u32".into()))?;
-    ensure!(
+    ensure(
         width > 0 && height > 0,
-        "scrap captured frame has zero dimensions"
+        "scrap captured frame has zero dimensions",
     )?;
 
     let frame = capturer
