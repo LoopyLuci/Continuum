@@ -1,137 +1,98 @@
-# Continuum User Guide
+# User guide
 
-## Installation
+Continuum is a prototype. Use it for local development and controlled testing,
+not as a production remote-access service.
 
-### Requirements
-- Rust 1.75+ (stable)
-- Windows (full capture/input), macOS or Linux (capture via `scrap`, input via `libxdo`/`core-graphics`)
+## Requirements
 
-### Build
+- Stable Rust toolchain for building from source.
+- A graphical desktop to run the GUI client.
+- The default capture/input path is Windows-oriented. Other platforms and
+  optional platform features are not certified.
 
-```bash
-cargo build --release --workspace --exclude continuum-ai --exclude continuum-plugin-sdk
+## Local loopback smoke test
+
+Start the server:
+
+```powershell
+cargo run --bin continuum-server -- --listen 127.0.0.1:4433
 ```
 
-### Feature Flags
+Start the client in another terminal:
 
-| Flag | Purpose |
-|------|---------|
-| `audio` | Audio capture/playback (requires `cpal`) |
-| `wasm-plugins` | WASM plugin support (requires `wasmtime`) |
-| `nvenc` | NVIDIA hardware encoding |
-| `vaapi` | VAAPI hardware encoding |
-| `platform-macos` | macOS capture via `core-graphics` + `scrap` |
-| `platform-linux` | Linux capture via `xdo` + `scrap` |
-
-## Basic Usage
-
-### Starting the Server
-
-The server waits for incoming client connections and streams the desktop.
-
-```bash
-# Basic
-cargo run --release --bin continuum-server -- --listen 0.0.0.0:4433
-
-# With pairing code
-cargo run --release --bin continuum-server -- --listen 0.0.0.0:4433 --pairing-code my-secret
-
-# With recording
-cargo run --release --bin continuum-server -- --listen 0.0.0.0:4433 --record-dir ./recordings
-
-# With audit logging
-cargo run --release --bin continuum-server -- --listen 0.0.0.0:4433 --audit-frames audit.jsonl
-
-# Require PAKE pairing only
-cargo run --release --bin continuum-server -- --listen 0.0.0.0:4433 --require-pake
-
-# Insecure mode (testing only - no E2E encryption)
-cargo run --release --bin continuum-server -- --listen 0.0.0.0:4433 --insecure
+```powershell
+cargo run --bin continuum-client
 ```
 
-### Starting the Client
+In the GUI, enter `127.0.0.1:4433` as the address and `continuum` as the
+pairing code. Both values are for this loopback-only smoke test. The pairing
+code is weak by default and the server currently logs it; do not expose this
+configuration to another machine or network.
 
-```bash
-# Basic
-cargo run --release --bin continuum-client -- --connect 127.0.0.1:4433
+To run the combined application instead:
 
-# With pairing code
-cargo run --release --bin continuum-client -- --connect 127.0.0.1:4433 --pairing-code my-secret
-
-# Headless mode (service/background)
-cargo run --release --bin continuum-client -- --connect 127.0.0.1:4433 --headless
-
-# Enable debug API
-cargo run --release --bin continuum-client -- --connect 127.0.0.1:4433 --debug 9090
+```powershell
+cargo run --bin continuum
 ```
 
-### Unified Binary
+The combined application starts its server unless `--client-only` is supplied.
+The client GUI's address and pairing fields are entered in the application;
+do not assume flags accepted by one binary apply to another.
 
-The `continuum` binary combines server + GUI client:
+## Server options
 
-```bash
-cargo run --release --bin continuum
+The `continuum-server` binary currently accepts the following commonly useful
+options:
+
+```text
+--listen <IP:PORT>
+--pairing-code <CODE>
+--config <PATH>
+--quality <1-100>
+--fps <FPS>
+--require-pake
+--record-dir <PATH>
+--audit-frames <PATH>
+--insecure
 ```
 
-## Pairing
-
-Continuum uses a 6-character pairing code + SAS (Short Authentication String) verification.
-
-1. Server displays ID (machine ID) and password (pairing code)
-2. Client enters ID and password
-3. Both sides display SAS words during pairing
-4. Verify words match on both screens, then confirm
-
-If SAS words don't match, disconnect immediately — the connection may be compromised.
-
-## Relay Server
-
-For NAT traversal without port forwarding:
-
-```bash
-# Start relay server (public IP)
-cargo run --release --bin relay-server -- --listen 0.0.0.0:4434
-
-# Both clients connect to relay with same session ID
-cargo run --release --bin continuum-client -- --connect RELAY_IP:4434 --session-id abc123
-```
-
-## Session Recording
-
-### Start Recording
-```bash
-cargo run --release --bin continuum-server -- --record-dir ./recordings
-```
-
-### Replay Recording
-```bash
-cargo run --release -p continuum-test -- replay -f recordings/session-*.csr
-```
-
-### Recording Format (.csr)
-Binary format with frame index, timestamps, and JPEG data. Each entry:
-- 4-byte header length + JSON metadata
-- 4-byte data length + raw JPEG bytes
-
-## Audit Logging
-
-```bash
-cargo run --release --bin continuum-server -- --audit-frames audit.jsonl
-```
-
-Output: one JSON line per event with hash chain verification:
-```json
-{"timestamp":"...","event_type":"frame_sent","client_addr":"...","frame_number":42,"size_bytes":14230,"quality":85,"encode_time_us":3200,"encrypted":true,"hash":"...","previous_hash":"..."}
-```
+Use `cargo run --bin continuum-server -- --help` for the complete CLI. The
+`--insecure` option currently prints a warning but is not consumed by the
+transport implementation. Do not rely on it to change encryption behavior;
+see [Security](SECURITY.md).
 
 ## Configuration
 
-Configuration is layered (later overrides earlier):
-1. Defaults
-2. Config file (`~/.config/continuum/server.toml`)
-3. Environment variables (`CONTINUUM_PAIRING_CODE`, `CONTINUUM_LISTEN_ADDR`, etc.)
-4. CLI flags
+Server and library client configuration is loaded from an explicit `--config`
+path, or from the platform config directory at `continuum/server.toml` or
+`continuum/client.toml`, with a current-directory fallback to
+`continuum-server.toml` or `continuum-client.toml`.
 
-## Troubleshooting
+Server CLI values overlay the loaded file; selected environment variables are
+applied afterward and can override them:
 
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
+| Variable | Setting |
+| --- | --- |
+| `CONTINUUM_PAIRING_CODE` | Pairing code |
+| `CONTINUUM_LISTEN_ADDR` | Listen address |
+| `CONTINUUM_QUALITY` | JPEG quality |
+| `CONTINUUM_FPS` | Target FPS |
+| `CONTINUUM_ENCODER` | Encoder selection |
+
+The server config is flat TOML. For example:
+
+```toml
+listen_addr = "127.0.0.1:4433"
+quality = 85
+target_fps = 30
+require_pake = true
+```
+
+Do not put real secrets in shared config files. The current server logs its
+pairing code; see [Security](SECURITY.md).
+
+## Related documentation
+
+- [Troubleshooting](TROUBLESHOOTING.md)
+- [Deployment limitations](DEPLOYMENT.md)
+- [Known issues](KNOWN_ISSUES.md)

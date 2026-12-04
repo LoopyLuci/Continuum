@@ -1,54 +1,51 @@
-# Contributing to Continuum
+# Contributing
 
-Thank you for your interest in contributing to Continuum!
+Thanks for contributing. Continuum is an early-stage prototype, so please
+confirm current implementation and test coverage rather than relying on
+aspirational design documents.
 
-## Getting Started
+## Before making a change
 
-1. Fork the repository
-2. Clone your fork
-3. Install Rust 1.75+ (https://rustup.rs)
-4. Run `cargo build` to verify the build works
-5. Create a feature branch: `git checkout -b feature/my-feature`
+1. Read [AGENTS.md](AGENTS.md), [HANDOVER.md](HANDOVER.md), and the affected
+   crate's `Cargo.toml`.
+2. Check callers and tests for the behavior you plan to change.
+3. Keep changes scoped, document user-visible or security-relevant behavior,
+   and avoid adding credentials or other sensitive values.
 
-## Building
+## Build and checks
 
-```bash
-# Debug build
-cargo build
+Install a stable Rust toolchain. The workspace declares edition 2021 and
+`rust-version = "1.75"`; CI currently uses stable Rust, so the declared minimum
+is not a substitute for an MSRV CI result.
 
-# Release build
-cargo build --release
-
-# Run tests
-cargo test --workspace
-
-# Run clippy
-cargo clippy --workspace --all-targets
-
-# Check formatting
+```powershell
+cargo check --workspace
+cargo test --workspace --quiet --tests -- --skip continuum_ai
+cargo clippy --workspace --quiet -- -D warnings
 cargo fmt --all -- --check
+cargo test --workspace --doc -- --skip continuum_ai
+cargo deny check
 ```
 
-## Pull Request Process
+Run the narrowest relevant test while iterating, then run the checks that cover
+your change. The latest known CI results are in [HANDOVER.md](HANDOVER.md);
+do not assume the baseline is green.
 
-1. Ensure all tests pass: `cargo test --workspace`
-2. Run clippy with no warnings: `cargo clippy --workspace --all-targets -- -D warnings`
-3. Format your code: `cargo fmt --all`
-4. Update documentation if needed
-5. Write a clear PR description explaining what and why
+## Pull requests
 
-## Code Style
+- Explain the behavior change and its motivation.
+- List the tests and tools actually run, including failures or skipped checks.
+- Update relevant user, security, architecture, and troubleshooting docs.
+- Do not claim support for a feature or platform based only on compiling a
+  crate.
+- Do not include real pairing codes, keys, tokens, or private user data.
 
-- Follow standard Rust conventions
-- Use `anyhow::Result` for error propagation
-- Use structured logging via `tracing`
-- Never use `unwrap()` in production code paths
-- Add tests for new functionality
+## Security issues
 
-## Security
-
-If you find a security vulnerability, please see [SECURITY.md](SECURITY.md) for reporting instructions.
+Do not report suspected vulnerabilities in a public issue. See
+[SECURITY.md](SECURITY.md) for the current reporting guidance.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+The repository is MIT-licensed. Contributions are submitted under the
+repository's [LICENSE](LICENSE).

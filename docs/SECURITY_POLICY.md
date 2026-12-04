@@ -1,35 +1,13 @@
-# Security Policy
+# Vulnerability reporting
 
-## Supported Versions
+Continuum is pre-release software and currently has no verified private
+security contact or published response-time commitment.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.2.x   | :white_check_mark: |
-| < 0.2   | :x:                |
+Do not disclose suspected vulnerabilities in public issues or pull requests.
+Use GitHub's private vulnerability reporting for the repository if enabled:
 
-## Reporting a Vulnerability
+<https://github.com/LoopyLuci/Continuum/security/advisories/new>
 
-Please report security vulnerabilities to **security@example.com** with:
-- Description of the vulnerability
-- Steps to reproduce
-- Potential impact
-- Suggested fix (if any)
-
-We will acknowledge within 7 days and provide a detailed response within 30 days.
-
-## Security Best Practices
-
-- Always use TLS for remote connections
-- Verify SAS words during pairing
-- Never share pairing codes publicly
-- Keep software up to date
-- Use firewall rules to restrict access
-- Monitor audit logs for suspicious activity
-
-## Known Security Considerations
-
-- Resume tokens expire after 1 hour
-- PAKE mode provides forward secrecy
-- Clipboard and file transfers require paired sessions
-- Input injection requires explicit permission
-- Debug API binds to localhost only by default
+If that option is unavailable, contact maintainers privately through GitHub
+and request a secure reporting channel. See the root [SECURITY.md](../SECURITY.md)
+for the current policy and project limitations.

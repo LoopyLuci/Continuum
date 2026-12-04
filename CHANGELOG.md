@@ -5,10 +5,15 @@ All notable changes to Continuum will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+These are draft notes for unreleased development. Workspace crate manifests
+currently declare version `0.2.0`; this file does not establish a release date
+or compatibility promise.
+
 ## [0.3.0] - Unreleased
 
 ### Added
-- Relay server with real NAT traversal handshake: register, connect, and bidirectional stream relay.
+- Standalone relay-server prototype with register/connect messages and
+  bidirectional stream forwarding; end-to-end NAT traversal is not certified.
 - Clipboard and file transfer stream handlers on the server side, gated by paired session state.
 - Resume-token eviction and periodic cleanup on the server to prevent unbounded growth.
 - `--require-pake` CLI flag to enforce PAKE-based pairing only.

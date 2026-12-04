@@ -1,3 +1,7 @@
+> **Historical proposal:** this v1.0 plan is not the active project plan and
+> includes goals that are not implemented. See the current
+> [PLAN.md](../PLAN.md) and [TODO.md](../TODO.md).
+
 # Continuum v1.0 Implementation Plan
 
 ## Executive Summary
