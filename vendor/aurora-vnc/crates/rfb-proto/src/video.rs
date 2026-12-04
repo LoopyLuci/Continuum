@@ -211,14 +211,20 @@ impl DecodePerf {
 
     /// The measurement for a tile coded with `codec` and `format`.
     pub fn tier(&self, codec: Codec, format: u8) -> Option<&TierPerf> {
-        self.tiers.iter().find(|t| t.codec == codec && t.format == format)
+        self.tiers
+            .iter()
+            .find(|t| t.codec == codec && t.format == format)
     }
 
     /// Frame deadline in microseconds at `fps`, capped by the display
     /// refresh when known.
     pub fn deadline_us(&self, fps: u16) -> u64 {
         let fps_m = u64::from(fps.max(1)) * 1000;
-        let rate_m = if self.refresh_mhz == 0 { fps_m } else { fps_m.min(u64::from(self.refresh_mhz)) };
+        let rate_m = if self.refresh_mhz == 0 {
+            fps_m
+        } else {
+            fps_m.min(u64::from(self.refresh_mhz))
+        };
         1_000_000_000 / rate_m.max(1)
     }
 
@@ -235,10 +241,15 @@ impl DecodePerf {
         for &(codec, format, px) in tiles {
             match self.tier(codec, format) {
                 Some(t) => {
-                    if t.tile_kpps == 0 || f64::from(px) * 1000.0 / f64::from(t.tile_kpps) > deadline {
+                    if t.tile_kpps == 0
+                        || f64::from(px) * 1000.0 / f64::from(t.tile_kpps) > deadline
+                    {
                         return false;
                     }
-                    match seen.iter_mut().find(|(c, f, _)| *c == codec && *f == format) {
+                    match seen
+                        .iter_mut()
+                        .find(|(c, f, _)| *c == codec && *f == format)
+                    {
                         Some(e) => e.2 += u64::from(px),
                         None => seen.push((codec, format, u64::from(px))),
                     }
@@ -343,7 +354,11 @@ impl VideoConfig {
         let mut out = Vec::with_capacity(n);
         let mut done = 0u32;
         for i in 1..=n32 {
-            let end = if i == n32 { len32 } else { (len32 * i / n32).div_ceil(align) * align };
+            let end = if i == n32 {
+                len32
+            } else {
+                (len32 * i / n32).div_ceil(align) * align
+            };
             if end <= done || end > len32 {
                 return None;
             }
@@ -391,11 +406,20 @@ pub enum AuroraClientMessage {
     VideoCaps(VideoCaps),
     /// Subtype 2: the next rectangle for `tile` ([`ALL_TILES`] for all)
     /// should be a key frame.
-    KeyframeRequest { config_id: u32, tile: u16, reason: u8 },
+    KeyframeRequest {
+        config_id: u32,
+        tile: u16,
+        reason: u8,
+    },
     /// Subtype 3: every frame up to and including `frame` has been decoded
     /// and presented. Timings are the client's, in microseconds, or
     /// [`UNKNOWN_US`].
-    FrameAck { config_id: u32, frame: u32, latency_us: u32, decode_us: u32 },
+    FrameAck {
+        config_id: u32,
+        frame: u32,
+        latency_us: u32,
+        decode_us: u32,
+    },
     /// Subtype 4: clock alignment probe, the client's clock in microseconds.
     TimeProbe { client_time_us: u64 },
     /// Subtype 5: measured decode throughput, tiles in flight, refresh rate.
@@ -410,12 +434,19 @@ pub enum AuroraServerMessage {
     /// Subtype 1: the server speaks Aurora Video up to `version` and can
     /// encode the codecs whose [`Codec::mask`] bits are set, in up to
     /// `max_tiles` parallel streams.
-    VideoOffer { version: u16, codecs: u32, max_tiles: u16 },
+    VideoOffer {
+        version: u16,
+        codecs: u32,
+        max_tiles: u16,
+    },
     /// Subtype 2.
     VideoConfig(VideoConfig),
     /// Subtype 3: answer to TimeProbe, with the server's capture clock
     /// (the clock of `capture_time_us`) when it replied.
-    TimeProbeReply { client_time_us: u64, server_time_us: u64 },
+    TimeProbeReply {
+        client_time_us: u64,
+        server_time_us: u64,
+    },
     /// A subtype this version doesn't know; ignored.
     Unknown { subtype: u8, body: Vec<u8> },
 }
@@ -430,7 +461,10 @@ fn envelope(subtype: u8, body: &[u8], out: &mut Vec<u8>) {
 
 /// Reads an envelope whose type byte is already consumed; returns
 /// `(subtype, body)`.
-pub(crate) fn read_envelope<'a>(r: &mut Reader<'a>, limits: &Limits) -> Result<(u8, &'a [u8]), DecodeError> {
+pub(crate) fn read_envelope<'a>(
+    r: &mut Reader<'a>,
+    limits: &Limits,
+) -> Result<(u8, &'a [u8]), DecodeError> {
     let subtype = r.u8()?;
     r.skip(2)?;
     let body = r.len_prefixed(limits.max_aurora_msg_len, "Aurora message")?;
@@ -473,13 +507,22 @@ impl AuroraClientMessage {
                     b.put_u16(e.max_tiles);
                 }
             }
-            AuroraClientMessage::KeyframeRequest { config_id, tile, reason } => {
+            AuroraClientMessage::KeyframeRequest {
+                config_id,
+                tile,
+                reason,
+            } => {
                 b.put_u32(*config_id);
                 b.put_u16(*tile);
                 b.put_u8(*reason);
                 b.put_u8(0);
             }
-            AuroraClientMessage::FrameAck { config_id, frame, latency_us, decode_us } => {
+            AuroraClientMessage::FrameAck {
+                config_id,
+                frame,
+                latency_us,
+                decode_us,
+            } => {
                 b.put_u32(*config_id);
                 b.put_u32(*frame);
                 b.put_u32(*latency_us);
@@ -545,7 +588,11 @@ impl AuroraClientMessage {
                 let config_id = r.u32().map_err(&e)?;
                 let tile = r.u16().map_err(&e)?;
                 let reason = r.u8().map_err(&e)?;
-                AuroraClientMessage::KeyframeRequest { config_id, tile, reason }
+                AuroraClientMessage::KeyframeRequest {
+                    config_id,
+                    tile,
+                    reason,
+                }
             }
             3 => {
                 let e = short("FrameAck");
@@ -556,7 +603,9 @@ impl AuroraClientMessage {
                     decode_us: r.u32().map_err(&e)?,
                 }
             }
-            4 => AuroraClientMessage::TimeProbe { client_time_us: r.u64().map_err(short("TimeProbe"))? },
+            4 => AuroraClientMessage::TimeProbe {
+                client_time_us: r.u64().map_err(short("TimeProbe"))?,
+            },
             5 => {
                 let e = short("DecodePerf");
                 let max_tiles_in_flight = r.u16().map_err(&e)?;
@@ -567,7 +616,8 @@ impl AuroraClientMessage {
                 let mut tiers = Vec::with_capacity(usize::from(n));
                 for _ in 0..n {
                     let b = r.bytes(TierPerf::WIRE_LEN).map_err(&e)?;
-                    let u32_at = |i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+                    let u32_at =
+                        |i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
                     tiers.push(TierPerf {
                         codec: Codec(b[0]),
                         format: b[1],
@@ -576,9 +626,16 @@ impl AuroraClientMessage {
                         total_kpps: u32_at(8),
                     });
                 }
-                AuroraClientMessage::DecodePerf(DecodePerf { max_tiles_in_flight, refresh_mhz, tiers })
+                AuroraClientMessage::DecodePerf(DecodePerf {
+                    max_tiles_in_flight,
+                    refresh_mhz,
+                    tiers,
+                })
             }
-            subtype => AuroraClientMessage::Unknown { subtype, body: body.to_vec() },
+            subtype => AuroraClientMessage::Unknown {
+                subtype,
+                body: body.to_vec(),
+            },
         })
     }
 }
@@ -597,7 +654,11 @@ impl AuroraServerMessage {
     pub fn encode(&self, out: &mut Vec<u8>) {
         let mut b = Vec::new();
         match self {
-            AuroraServerMessage::VideoOffer { version, codecs, max_tiles } => {
+            AuroraServerMessage::VideoOffer {
+                version,
+                codecs,
+                max_tiles,
+            } => {
                 b.put_u16(*version);
                 b.put_u16(0);
                 b.put_u32(*codecs);
@@ -625,7 +686,10 @@ impl AuroraServerMessage {
                     b.put_u16(w);
                 }
             }
-            AuroraServerMessage::TimeProbeReply { client_time_us, server_time_us } => {
+            AuroraServerMessage::TimeProbeReply {
+                client_time_us,
+                server_time_us,
+            } => {
                 b.put_u64(*client_time_us);
                 b.put_u64(*server_time_us);
             }
@@ -645,7 +709,11 @@ impl AuroraServerMessage {
                 r.skip(2).map_err(&e)?;
                 let codecs = r.u32().map_err(&e)?;
                 let max_tiles = r.u16().map_err(&e)?;
-                AuroraServerMessage::VideoOffer { version, codecs, max_tiles }
+                AuroraServerMessage::VideoOffer {
+                    version,
+                    codecs,
+                    max_tiles,
+                }
             }
             2 => {
                 let e = short("VideoConfig");
@@ -653,7 +721,9 @@ impl AuroraServerMessage {
                 let u16_at = |i: usize| u16::from_be_bytes([b[i], b[i + 1]]);
                 let (cols, rows) = (usize::from(b[20]), usize::from(b[21]));
                 let grid = r.bytes(2 * (cols + rows)).map_err(&e)?;
-                let mut g = grid.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]]));
+                let mut g = grid
+                    .chunks_exact(2)
+                    .map(|c| u16::from_be_bytes([c[0], c[1]]));
                 let c = VideoConfig {
                     config_id: u32::from_be_bytes([b[0], b[1], b[2], b[3]]),
                     codec: Codec(b[4]),
@@ -685,7 +755,10 @@ impl AuroraServerMessage {
                     server_time_us: r.u64().map_err(&e)?,
                 }
             }
-            subtype => AuroraServerMessage::Unknown { subtype, body: body.to_vec() },
+            subtype => AuroraServerMessage::Unknown {
+                subtype,
+                body: body.to_vec(),
+            },
         })
     }
 }
@@ -769,7 +842,10 @@ impl VideoRectHeader {
     /// the data). The structural rules are checked first: `length` within
     /// `max_video_payload`, `seq < tiles_in_frame`, `tiles_in_frame` within
     /// `max_video_tiles`, RGB only with 4:4:4, and a known chroma value.
-    pub fn decode<'a>(buf: &'a [u8], limits: &Limits) -> Result<(Self, &'a [u8], usize), DecodeError> {
+    pub fn decode<'a>(
+        buf: &'a [u8],
+        limits: &Limits,
+    ) -> Result<(Self, &'a [u8], usize), DecodeError> {
         let mut r = Reader::new(buf);
         let config_id = r.u32()?;
         let frame = r.u32()?;
@@ -784,7 +860,10 @@ impl VideoRectHeader {
         let length = r.u32()?;
         let bad = |m: String| Err(DecodeError::Invalid(format!("video rectangle: {m}")));
         if length > limits.max_video_payload {
-            return bad(format!("payload {length} exceeds limit {}", limits.max_video_payload));
+            return bad(format!(
+                "payload {length} exceeds limit {}",
+                limits.max_video_payload
+            ));
         }
         if tiles_in_frame == 0 || tiles_in_frame > limits.max_video_tiles || seq >= tiles_in_frame {
             return bad(format!("tile {seq} of {tiles_in_frame}"));
@@ -793,7 +872,9 @@ impl VideoRectHeader {
             return bad(format!("tile index {tile}"));
         }
         let chroma = format & tile_format::CHROMA_MASK;
-        if chroma > tile_format::CHROMA_444 || (format & tile_format::RGB != 0 && chroma != tile_format::CHROMA_444) {
+        if chroma > tile_format::CHROMA_444
+            || (format & tile_format::RGB != 0 && chroma != tile_format::CHROMA_444)
+        {
             return bad(format!("format {format:#04x}"));
         }
         let data = r.bytes(length as usize)?;
@@ -816,10 +897,22 @@ impl VideoRectHeader {
 /// Writes a whole Aurora Video rectangle: the RFB rectangle header for
 /// tile `h.tile` of `config`, the video header and `data`.
 pub fn encode_rect(config: &VideoConfig, h: &VideoRectHeader, data: &[u8], out: &mut Vec<u8>) {
-    let (x, y, w, hh) = config.tile_rect(usize::from(h.tile)).expect("tile outside the config");
-    crate::messages::RectHeader { x, y, width: w, height: hh, encoding: crate::types::Encoding::AuroraVideo }
-        .encode(out);
-    VideoRectHeader { length: len_u32(data.len(), "video payload"), ..*h }.encode(out);
+    let (x, y, w, hh) = config
+        .tile_rect(usize::from(h.tile))
+        .expect("tile outside the config");
+    crate::messages::RectHeader {
+        x,
+        y,
+        width: w,
+        height: hh,
+        encoding: crate::types::Encoding::AuroraVideo,
+    }
+    .encode(out);
+    VideoRectHeader {
+        length: len_u32(data.len(), "video payload"),
+        ..*h
+    }
+    .encode(out);
     out.extend_from_slice(data);
 }
 
@@ -839,9 +932,15 @@ mod tests {
 
     #[test]
     fn split_aligns_and_covers() {
-        assert_eq!(VideoConfig::split(7680, 4, 64).unwrap(), vec![1920, 1920, 1920, 1920]);
+        assert_eq!(
+            VideoConfig::split(7680, 4, 64).unwrap(),
+            vec![1920, 1920, 1920, 1920]
+        );
         assert_eq!(VideoConfig::split(4320, 2, 64).unwrap(), vec![2176, 2144]);
-        assert_eq!(VideoConfig::split(100, 3, 1).unwrap().iter().sum::<u16>(), 100);
+        assert_eq!(
+            VideoConfig::split(100, 3, 1).unwrap().iter().sum::<u16>(),
+            100
+        );
         assert!(VideoConfig::split(3, 4, 1).is_none());
         assert!(VideoConfig::split(10, 0, 1).is_none());
         assert!(VideoConfig::split(100, 3, 64).is_none());
@@ -859,8 +958,20 @@ mod tests {
             max_tiles_in_flight: 16,
             refresh_mhz: 144_000,
             tiers: vec![
-                TierPerf { codec: Codec::AV1, format: 0, threads: 4, tile_kpps: 2_000_000, total_kpps: 8_000_000 },
-                TierPerf { codec: Codec(130), format: lossless, threads: 2, tile_kpps: 100_000, total_kpps: 200_000 },
+                TierPerf {
+                    codec: Codec::AV1,
+                    format: 0,
+                    threads: 4,
+                    tile_kpps: 2_000_000,
+                    total_kpps: 8_000_000,
+                },
+                TierPerf {
+                    codec: Codec(130),
+                    format: lossless,
+                    threads: 2,
+                    tile_kpps: 100_000,
+                    total_kpps: 200_000,
+                },
             ],
         };
         // 240 fps capped to the 144 Hz display.

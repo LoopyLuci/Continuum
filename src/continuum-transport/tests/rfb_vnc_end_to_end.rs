@@ -38,7 +38,9 @@ use continuum_transport::input_qmp::QmpInputInjector;
 use continuum_transport::rfb::{RfbServer, RfbServerConfig};
 
 /// QMP on this host, as launched by `boot_vm.ps1`.
-fn qmp() -> std::net::SocketAddr { std::net::SocketAddr::from(([127, 0, 0, 1], 4444)) }
+fn qmp() -> std::net::SocketAddr {
+    std::net::SocketAddr::from(([127, 0, 0, 1], 4444))
+}
 
 /// The RFB endpoint `boot_vm.ps1` configures: display 100 -> port 6000.
 const VNC_DISPLAY: u16 = 100;
@@ -54,7 +56,8 @@ const PASSWORD: &str = "hunter2";
 /// exercise the fallback instead — which is precisely the mistake this file
 /// exists to prevent.
 async fn guest_is_reachable() -> bool {
-    let vnc = std::net::SocketAddr::from(([127, 0, 0, 1], continuum_transport::vnc_port(VNC_DISPLAY)));
+    let vnc =
+        std::net::SocketAddr::from(([127, 0, 0, 1], continuum_transport::vnc_port(VNC_DISPLAY)));
     std::net::TcpStream::connect_timeout(&vnc, Duration::from_millis(750)).is_ok()
         && std::net::TcpStream::connect_timeout(&qmp(), Duration::from_millis(750)).is_ok()
 }
@@ -108,7 +111,11 @@ async fn a_live_guest_streams_over_rfb_not_the_fallback() {
     let injector = Arc::new(
         QmpInputInjector::new("omarchy", source.client(), None).with_guest_size(1280, 800),
     );
-    let server = RfbServer::new(RfbServerConfig::secure("127.0.0.1:0".parse().unwrap(), PASSWORD), Arc::new(source), injector);
+    let server = RfbServer::new(
+        RfbServerConfig::secure("127.0.0.1:0".parse().unwrap(), PASSWORD),
+        Arc::new(source),
+        injector,
+    );
     let listener = server.bind().await.expect("bind RFB listener");
     let addr = listener.local_addr().expect("listener address");
     let serving = server.clone();
@@ -128,12 +135,11 @@ async fn a_live_guest_streams_over_rfb_not_the_fallback() {
         let mut options = vnc_client::SessionOptions::default();
         options.handshake.security = vec![rfb_proto::types::SecurityType::VncAuth];
         options.handshake.password = Some(PASSWORD.as_bytes().to_vec());
-        let mut connection = vnc_client::net::Connection::connect(
-            addr,
-            options,
-            Duration::from_secs(10),
-        )
-        .unwrap_or_else(|e| panic!("client could not connect to our own RFB server at {addr}: {e}"));
+        let mut connection =
+            vnc_client::net::Connection::connect(addr, options, Duration::from_secs(10))
+                .unwrap_or_else(|e| {
+                    panic!("client could not connect to our own RFB server at {addr}: {e}")
+                });
 
         // RFB is push-based: nothing is drawn until the server sends an
         // update, and this client has not asked for one yet. Reading the
@@ -165,7 +171,7 @@ async fn a_live_guest_streams_over_rfb_not_the_fallback() {
     // variation and a plausible mean.
     let nonblack = pixels.iter().filter(|&&p| p & 0x00FF_FFFF != 0).count();
     let total = pixels.len();
-// Luminance, not one channel.
+    // Luminance, not one channel.
     //
     // This took the low byte of each 0x00RRGGBB pixel, which is *blue*, while
     // the ground truth below is a proper grayscale mean. The two agreed closely

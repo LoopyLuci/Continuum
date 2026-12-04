@@ -32,7 +32,10 @@ fn describe_tls(c: &Connection) -> String {
             "{:?} {:?} cert={}",
             i.protocol,
             i.cipher_suite,
-            i.peer_certificate_sha256.as_ref().map(format_fingerprint).unwrap_or_default()
+            i.peer_certificate_sha256
+                .as_ref()
+                .map(format_fingerprint)
+                .unwrap_or_default()
         ),
         None => "none".into(),
     }
@@ -42,7 +45,8 @@ fn describe_tls(c: &Connection) -> String {
 /// prints its certificate fingerprint. It stops before any RFB authentication,
 /// so no password or username is ever sent.
 fn fingerprint(addr: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let mut opts = SessionOptions::encrypted(tls_options(addr, ServerVerification::InsecureAcceptAny)?);
+    let mut opts =
+        SessionOptions::encrypted(tls_options(addr, ServerVerification::InsecureAcceptAny)?);
     // Subtypes that send nothing secret right after TLS. The dummy password
     // only makes X509Vnc selectable; we disconnect before answering its challenge.
     opts.handshake.vencrypt_subtypes = vec![VeNCryptSubtype::X509None, VeNCryptSubtype::X509Vnc];
@@ -57,7 +61,9 @@ fn fingerprint(addr: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync
         }
         match c.pump_once(deadline) {
             Ok(_) => {}
-            Err(NetError::Client(e)) => return Err(format!("server did not offer certificate-based TLS: {e}").into()),
+            Err(NetError::Client(e)) => {
+                return Err(format!("server did not offer certificate-based TLS: {e}").into())
+            }
             Err(e) => return Err(e.into()),
         }
     }
@@ -90,14 +96,22 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> 
             let deadline = std::time::Instant::now() + timeout();
             loop {
                 let left = deadline.saturating_duration_since(std::time::Instant::now());
-                c.wait_for(left, |e| matches!(e, Event::Updated { damage } if !damage.is_empty()))?;
+                c.wait_for(
+                    left,
+                    |e| matches!(e, Event::Updated { damage } if !damage.is_empty()),
+                )?;
                 if c.session.has_pixels() {
                     break;
                 }
             }
             let fb = c.session.framebuffer();
             std::fs::write(out, fb.to_ppm())?;
-            println!("saved {}x{} frame to {out} (tls={})", fb.width(), fb.height(), describe_tls(&c));
+            println!(
+                "saved {}x{} frame to {out} (tls={})",
+                fb.width(),
+                fb.height(),
+                describe_tls(&c)
+            );
             Ok(())
         }
         _ => Err(format!("{USAGE}\n{ENV_HELP}").into()),

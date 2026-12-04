@@ -166,10 +166,10 @@ async fn a_still_desktop_leaves_exactly_one_update_request_outstanding() {
     let after_connect = requests.load(Ordering::Relaxed);
 
     // Sit idle for longer than the reader's read timeout, so the timeout path
-// actually runs. An earlier version of this test idled for 2.5s against a
-// 10s timeout, so it never reached the branch under test and passed without
-// saying anything about it -- the same shape of vacuous green as the missing
-// fallback test.
+    // actually runs. An earlier version of this test idled for 2.5s against a
+    // 10s timeout, so it never reached the branch under test and passed without
+    // saying anything about it -- the same shape of vacuous green as the missing
+    // fallback test.
     let idle = std::time::Duration::from_millis(13_000);
     tokio::time::sleep(idle).await;
     let after_idle = requests.load(Ordering::Relaxed);

@@ -33,8 +33,7 @@ impl MachineIdentity {
         if path.exists() {
             let json = std::fs::read_to_string(path)
                 .map_err(|e| crate::ContinuumError::Internal(e.to_string()))?;
-            serde_json::from_str(&json)
-                .map_err(|e| crate::ContinuumError::Internal(e.to_string()))
+            serde_json::from_str(&json).map_err(|e| crate::ContinuumError::Internal(e.to_string()))
         } else {
             let identity = Self::new(display_name);
             identity.save(path)?;
@@ -46,8 +45,7 @@ impl MachineIdentity {
     pub fn save(&self, path: &Path) -> ContinuumResult<()> {
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| crate::ContinuumError::Internal(e.to_string()))?;
-        std::fs::write(path, json)
-            .map_err(|e| crate::ContinuumError::Internal(e.to_string()))?;
+        std::fs::write(path, json).map_err(|e| crate::ContinuumError::Internal(e.to_string()))?;
         Ok(())
     }
 

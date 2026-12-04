@@ -26,7 +26,10 @@ fn put_ext_clipboard(msg_type: u8, m: &ExtClipboard, out: &mut Vec<u8>) {
 /// Classic or extended cut text, after the type and padding. A negative
 /// s32 length means an Extended Clipboard body of `-length` bytes; callers
 /// should only act on that once the pseudo-encoding is negotiated.
-fn read_cut_text(r: &mut Reader<'_>, limits: &Limits) -> Result<Result<Vec<u8>, ExtClipboard>, DecodeError> {
+fn read_cut_text(
+    r: &mut Reader<'_>,
+    limits: &Limits,
+) -> Result<Result<Vec<u8>, ExtClipboard>, DecodeError> {
     let len = r.i32()?;
     if len >= 0 {
         let len = len as u32;
@@ -38,13 +41,21 @@ fn read_cut_text(r: &mut Reader<'_>, limits: &Limits) -> Result<Result<Vec<u8>, 
         }
         return Ok(Ok(r.bytes(len as usize)?.to_vec()));
     }
-    let n = len.checked_neg().ok_or_else(|| DecodeError::Invalid("extended clipboard length i32::MIN".into()))? as u32;
+    let n = len
+        .checked_neg()
+        .ok_or_else(|| DecodeError::Invalid("extended clipboard length i32::MIN".into()))?
+        as u32;
     let max = ExtClipboard::max_body_len(limits.max_cut_text_len);
     if n > max {
-        return Err(DecodeError::Invalid(format!("extended clipboard length {n} exceeds limit {max}")));
+        return Err(DecodeError::Invalid(format!(
+            "extended clipboard length {n} exceeds limit {max}"
+        )));
     }
     let body = r.bytes(n as usize)?;
-    Ok(Err(ExtClipboard::decode_body(body, limits.max_cut_text_len)?))
+    Ok(Err(ExtClipboard::decode_body(
+        body,
+        limits.max_cut_text_len,
+    )?))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +109,13 @@ impl ClientMessage {
                     out.put_i32(e.code());
                 }
             }
-            ClientMessage::FramebufferUpdateRequest { incremental, x, y, width, height } => {
+            ClientMessage::FramebufferUpdateRequest {
+                incremental,
+                x,
+                y,
+                width,
+                height,
+            } => {
                 out.put_u8(3);
                 out.put_u8(*incremental as u8);
                 out.put_u16(*x);
@@ -125,7 +142,11 @@ impl ClientMessage {
                 out.extend_from_slice(text);
             }
             ClientMessage::ExtendedClipboard(m) => put_ext_clipboard(6, m, out),
-            ClientMessage::SetDesktopSize { width, height, screens } => {
+            ClientMessage::SetDesktopSize {
+                width,
+                height,
+                screens,
+            } => {
                 out.put_u8(SET_DESKTOP_SIZE);
                 out.put_u8(0);
                 out.put_u16(*width);
@@ -156,7 +177,9 @@ impl ClientMessage {
                 // Check the whole message is present before allocating.
                 r.bytes(4 * n as usize)?;
                 let mut r2 = Reader::new(&buf[4..]);
-                let encs = (0..n).map(|_| r2.i32().map(Encoding::from_code)).collect::<Result<_, _>>()?;
+                let encs = (0..n)
+                    .map(|_| r2.i32().map(Encoding::from_code))
+                    .collect::<Result<_, _>>()?;
                 ClientMessage::SetEncodings(encs)
             }
             3 => ClientMessage::FramebufferUpdateRequest {
@@ -169,9 +192,16 @@ impl ClientMessage {
             4 => {
                 let down = r.u8()? != 0;
                 r.skip(2)?;
-                ClientMessage::KeyEvent { down, keysym: r.u32()? }
+                ClientMessage::KeyEvent {
+                    down,
+                    keysym: r.u32()?,
+                }
             }
-            5 => ClientMessage::PointerEvent { button_mask: r.u8()?, x: r.u16()?, y: r.u16()? },
+            5 => ClientMessage::PointerEvent {
+                button_mask: r.u8()?,
+                x: r.u16()?,
+                y: r.u16()?,
+            },
             6 => {
                 r.skip(3)?;
                 match read_cut_text(&mut r, limits)? {
@@ -184,13 +214,21 @@ impl ClientMessage {
                 let (width, height) = (r.u16()?, r.u16()?);
                 let n = r.u8()?;
                 r.skip(1)?;
-                ClientMessage::SetDesktopSize { width, height, screens: read_screens(&mut r, n)? }
+                ClientMessage::SetDesktopSize {
+                    width,
+                    height,
+                    screens: read_screens(&mut r, n)?,
+                }
             }
             AURORA_MSG_TYPE => {
                 let (sub, body) = read_envelope(&mut r, limits)?;
                 ClientMessage::Aurora(AuroraClientMessage::decode_body(sub, body, limits)?)
             }
-            t => return Err(DecodeError::Invalid(format!("unknown client message type {t}"))),
+            t => {
+                return Err(DecodeError::Invalid(format!(
+                    "unknown client message type {t}"
+                )))
+            }
         };
         Ok((msg, r.consumed()))
     }
@@ -224,7 +262,10 @@ impl ServerMessage {
                 out.put_u8(0);
                 out.put_u16(*num_rects);
             }
-            ServerMessage::SetColourMapEntries { first_colour, colours } => {
+            ServerMessage::SetColourMapEntries {
+                first_colour,
+                colours,
+            } => {
                 out.put_u8(1);
                 out.put_u8(0);
                 out.put_u16(*first_colour);
@@ -252,20 +293,28 @@ impl ServerMessage {
         let msg = match r.u8()? {
             0 => {
                 r.skip(1)?;
-                ServerMessage::FramebufferUpdate { num_rects: r.u16()? }
+                ServerMessage::FramebufferUpdate {
+                    num_rects: r.u16()?,
+                }
             }
             1 => {
                 r.skip(1)?;
                 let first_colour = r.u16()?;
                 let n = r.u16()?;
                 if n > limits.max_colour_map_entries {
-                    return Err(DecodeError::Invalid(format!("{n} colour map entries exceeds limit")));
+                    return Err(DecodeError::Invalid(format!(
+                        "{n} colour map entries exceeds limit"
+                    )));
                 }
                 r.bytes(6 * n as usize)?;
                 let mut r2 = Reader::new(&buf[6..]);
-                let colours =
-                    (0..n).map(|_| Ok([r2.u16()?, r2.u16()?, r2.u16()?])).collect::<Result<_, DecodeError>>()?;
-                ServerMessage::SetColourMapEntries { first_colour, colours }
+                let colours = (0..n)
+                    .map(|_| Ok([r2.u16()?, r2.u16()?, r2.u16()?]))
+                    .collect::<Result<_, DecodeError>>()?;
+                ServerMessage::SetColourMapEntries {
+                    first_colour,
+                    colours,
+                }
             }
             2 => ServerMessage::Bell,
             3 => {
@@ -279,7 +328,11 @@ impl ServerMessage {
                 let (sub, body) = read_envelope(&mut r, limits)?;
                 ServerMessage::Aurora(AuroraServerMessage::decode_body(sub, body, limits)?)
             }
-            t => return Err(DecodeError::Invalid(format!("unknown server message type {t}"))),
+            t => {
+                return Err(DecodeError::Invalid(format!(
+                    "unknown server message type {t}"
+                )))
+            }
         };
         Ok((msg, r.consumed()))
     }

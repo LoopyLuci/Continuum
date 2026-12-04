@@ -558,12 +558,12 @@ impl WsSidecar {
     }
 
     fn router(&self) -> Router {
-Router::new()
-    .route("/ws", get(handle_upgrade))
-    // Same handler under the path the PyQt client and the Python bridge both
-    // use, so one URL works against either server.
-    .route("/ws/stream", get(handle_upgrade))
-    .route("/", get(handle_index))
+        Router::new()
+            .route("/ws", get(handle_upgrade))
+            // Same handler under the path the PyQt client and the Python bridge both
+            // use, so one URL works against either server.
+            .route("/ws/stream", get(handle_upgrade))
+            .route("/", get(handle_index))
             .with_state(self.clone())
     }
 
@@ -608,11 +608,7 @@ enum Outgoing {
     Binary(Vec<u8>),
 }
 
-async fn handle_connection(
-    mut socket: WebSocket,
-    registry: Arc<VmRegistry>,
-    token: Arc<String>,
-) {
+async fn handle_connection(mut socket: WebSocket, registry: Arc<VmRegistry>, token: Arc<String>) {
     let (out_tx, mut out_rx) = tokio::sync::mpsc::unbounded_channel::<Outgoing>();
     let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel::<ServerMessage>();
 
@@ -653,10 +649,10 @@ async fn handle_connection(
                 .to_string(),
             }
             .encode();
-            let _ = socket.send(axum::extract::ws::Message::Text(notice.into())).await;
             let _ = socket
-                .send(axum::extract::ws::Message::Close(None))
+                .send(axum::extract::ws::Message::Text(notice.into()))
                 .await;
+            let _ = socket.send(axum::extract::ws::Message::Close(None)).await;
             return;
         }
     }
@@ -894,12 +890,14 @@ pub fn translate_input(msg: &ClientMessage) -> Option<RemoteInputEvent> {
         _ => return None,
     };
 
-    let button = button.as_deref().and_then(|b| match b.to_ascii_lowercase().as_str() {
-        "left" => Some(MouseButton::Left),
-        "right" => Some(MouseButton::Right),
-        "middle" | "center" => Some(MouseButton::Middle),
-        _ => None,
-    });
+    let button = button
+        .as_deref()
+        .and_then(|b| match b.to_ascii_lowercase().as_str() {
+            "left" => Some(MouseButton::Left),
+            "right" => Some(MouseButton::Right),
+            "middle" | "center" => Some(MouseButton::Middle),
+            _ => None,
+        });
 
     Some(RemoteInputEvent {
         action,
@@ -919,11 +917,7 @@ pub fn translate_input(msg: &ClientMessage) -> Option<RemoteInputEvent> {
 /// Both share one QMP connection: a VM is reached with one handshake rather
 /// than two, and every command from either path is serialised against the
 /// other on that socket, which is exactly the invariant QMP requires.
-async fn attach_vm(
-    registry: &VmRegistry,
-    session: &mut Session,
-    vm: &str,
-) -> Vec<ServerMessage> {
+async fn attach_vm(registry: &VmRegistry, session: &mut Session, vm: &str) -> Vec<ServerMessage> {
     let Some(target) = registry.get(vm).cloned() else {
         session.reset_backend();
         return vec![ServerMessage::error(format!(
@@ -963,12 +957,8 @@ async fn attach_vm(
     }
 
     let injector = Arc::new(
-        QmpInputInjector::new(
-            &target.name,
-            source.client(),
-            target.tablet_device.clone(),
-        )
-        .with_guest_size(session.width, session.height),
+        QmpInputInjector::new(&target.name, source.client(), target.tablet_device.clone())
+            .with_guest_size(session.width, session.height),
     );
 
     session.backend = Some(source);
@@ -1029,7 +1019,12 @@ mod tests {
     #[test]
     fn test_ping_message() {
         let msg = ClientMessage::parse(r#"{"type":"ping","time":1712345678901}"#).unwrap();
-        assert_eq!(msg, ClientMessage::Ping { time: 1712345678901 });
+        assert_eq!(
+            msg,
+            ClientMessage::Ping {
+                time: 1712345678901
+            }
+        );
     }
 
     #[test]
@@ -1043,7 +1038,10 @@ mod tests {
     #[test]
     fn test_input_messages() {
         let cases = [
-            (r#"{"type":"input","input_type":"key","key":"a","pressed":true}"#, "key"),
+            (
+                r#"{"type":"input","input_type":"key","key":"a","pressed":true}"#,
+                "key",
+            ),
             (
                 r#"{"type":"input","input_type":"mouse_move","x":640,"y":400}"#,
                 "mouse_move",
@@ -1320,9 +1318,10 @@ mod tests {
     #[test]
     fn test_key_release_carries_no_instruction() {
         // sendkey is atomic; a release must not become a second tap.
-        let msg =
-            ClientMessage::parse(r#"{"type":"input","input_type":"key","key":"a","pressed":false}"#)
-                .unwrap();
+        let msg = ClientMessage::parse(
+            r#"{"type":"input","input_type":"key","key":"a","pressed":false}"#,
+        )
+        .unwrap();
         assert!(translate_input(&msg).is_none());
     }
 
@@ -1414,7 +1413,10 @@ mod tests {
             .build()
             .unwrap();
         let replies = runtime.block_on(handle_client_message(
-            &msg, &registry, &mut session, &input_tx,
+            &msg,
+            &registry,
+            &mut session,
+            &input_tx,
         ));
         assert_eq!(session.quality, 1, "quality clamped into 1..=100");
         assert_eq!(session.fps, MAX_FPS);
@@ -1448,23 +1450,23 @@ mod tests {
 
     #[test]
     fn test_input_before_subscribe_is_refused_not_applied() {
-        let registry = VmRegistry::new(vec![VmTarget::new(
-            "win11",
-            "127.0.0.1:1".parse().unwrap(),
-        )]);
+        let registry =
+            VmRegistry::new(vec![VmTarget::new("win11", "127.0.0.1:1".parse().unwrap())]);
         let mut session = Session::new();
         // No backend attached: the QMP handshake was never attempted.
         let (input_tx, _input_rx) = tokio::sync::mpsc::unbounded_channel();
-        let msg = ClientMessage::parse(
-            r#"{"type":"input","input_type":"key","key":"a","pressed":true}"#,
-        )
-        .unwrap();
+        let msg =
+            ClientMessage::parse(r#"{"type":"input","input_type":"key","key":"a","pressed":true}"#)
+                .unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
         let replies = runtime.block_on(handle_client_message(
-            &msg, &registry, &mut session, &input_tx,
+            &msg,
+            &registry,
+            &mut session,
+            &input_tx,
         ));
         assert!(matches!(
             replies.as_slice(),
@@ -1484,14 +1486,22 @@ mod tests {
 
         let ping = ClientMessage::parse(r#"{"type":"ping","time":99}"#).unwrap();
         assert_eq!(
-            runtime.block_on(handle_client_message(&ping, &registry, &mut session, &input_tx)),
+            runtime.block_on(handle_client_message(
+                &ping,
+                &registry,
+                &mut session,
+                &input_tx
+            )),
             vec![ServerMessage::Pong { time: 99 }]
         );
 
         let stats = ClientMessage::parse(r#"{"type":"stats_request"}"#).unwrap();
         assert_eq!(
             runtime.block_on(handle_client_message(
-                &stats, &registry, &mut session, &input_tx
+                &stats,
+                &registry,
+                &mut session,
+                &input_tx
             )),
             vec![ServerMessage::Stats {
                 frames_sent: 0,
@@ -1512,14 +1522,19 @@ mod tests {
             .unwrap();
         let msg = ClientMessage::parse(r#"{"type":"from_the_future"}"#).unwrap();
         assert!(runtime
-            .block_on(handle_client_message(&msg, &registry, &mut session, &input_tx))
+            .block_on(handle_client_message(
+                &msg,
+                &registry,
+                &mut session,
+                &input_tx
+            ))
             .is_empty());
     }
 
     #[test]
     fn test_vm_target_carries_tablet_device() {
-        let target = VmTarget::new("win11", "127.0.0.1:4444".parse().unwrap())
-            .with_tablet_device("tablet0");
+        let target =
+            VmTarget::new("win11", "127.0.0.1:4444".parse().unwrap()).with_tablet_device("tablet0");
         assert_eq!(target.tablet_device.as_deref(), Some("tablet0"));
         assert_eq!(target.width, DEFAULT_WIDTH);
         assert_eq!(target.height, DEFAULT_HEIGHT);

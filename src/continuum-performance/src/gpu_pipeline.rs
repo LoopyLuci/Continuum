@@ -105,5 +105,6 @@ mod tests {
         let stats = pipeline.stats();
 
         assert_eq!(stats.frame_count, 0);
+        assert!(encoded.is_empty());
     }
 }

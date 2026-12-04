@@ -81,7 +81,10 @@ impl<'a> Reader<'a> {
     }
 
     pub fn bytes(&mut self, n: usize) -> Result<&'a [u8], DecodeError> {
-        let end = self.pos.checked_add(n).ok_or_else(|| DecodeError::Invalid("length overflow".into()))?;
+        let end = self
+            .pos
+            .checked_add(n)
+            .ok_or_else(|| DecodeError::Invalid("length overflow".into()))?;
         if end > self.buf.len() {
             return Err(DecodeError::Incomplete { needed: end });
         }
@@ -128,7 +131,9 @@ impl<'a> Reader<'a> {
     pub fn len_prefixed(&mut self, max: u32, what: &str) -> Result<&'a [u8], DecodeError> {
         let len = self.u32()?;
         if len > max {
-            return Err(DecodeError::Invalid(format!("{what} length {len} exceeds limit {max}")));
+            return Err(DecodeError::Invalid(format!(
+                "{what} length {len} exceeds limit {max}"
+            )));
         }
         self.bytes(len as usize)
     }

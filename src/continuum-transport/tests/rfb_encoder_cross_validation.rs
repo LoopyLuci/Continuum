@@ -41,8 +41,8 @@
 
 use continuum_transport::rfb::encoder::{ChangedRegion, Framebuffer};
 use continuum_transport::rfb::proto::PixelFormat;
-use vnc_client::framebuffer::Framebuffer as AuroraFramebuffer;
 use vnc_client::classic::{decode_hextile, decode_rre, hextile_len};
+use vnc_client::framebuffer::Framebuffer as AuroraFramebuffer;
 use vnc_client::tight::{payload_len, TightDecoder};
 use vnc_client::Rect as AuroraRect;
 
@@ -90,7 +90,12 @@ fn interesting_framebuffer(width: u16, height: u16) -> Vec<u32> {
     // forces a real sub-rectangle rather than a whole-tile raw fill.
     for y in 0..h {
         for x in 0..w {
-            put(&mut px, x, y, 0x0020_2020 | ((y as u32) << 16) | ((x as u32) << 8));
+            put(
+                &mut px,
+                x,
+                y,
+                0x0020_2020 | ((y as u32) << 16) | ((x as u32) << 8),
+            );
         }
     }
 
@@ -103,7 +108,14 @@ fn interesting_framebuffer(width: u16, height: u16) -> Vec<u32> {
     }
 
     // Scattered single pixels, each forcing a sub-rectangle.
-    for &(x, y) in &[(3usize, 3usize), (17, 5), (31, 1), (2, 19), (45, 40), (10, 30)] {
+    for &(x, y) in &[
+        (3usize, 3usize),
+        (17, 5),
+        (31, 1),
+        (2, 19),
+        (45, 40),
+        (10, 30),
+    ] {
         put(&mut px, x, y, 0x00FF_FFFF);
     }
 
@@ -163,8 +175,13 @@ const SHAPES: &[(u16, u16, &str)] = &[(64, 48, "tile-aligned"), (37, 29, "clippe
 /// framebuffer is therefore always populated through `from_bgra32`, the same
 /// path the capture loop uses.
 fn continuum_fb(width: u16, height: u16, px: &[u32]) -> Framebuffer {
-    assert_eq!(px.len(), width as usize * height as usize, "pixel count must match the shape");
-    Framebuffer::from_bgra32(width, height, to_wire_rgbx(px)).expect("framebuffer shape is well formed")
+    assert_eq!(
+        px.len(),
+        width as usize * height as usize,
+        "pixel count must match the shape"
+    );
+    Framebuffer::from_bgra32(width, height, to_wire_rgbx(px))
+        .expect("framebuffer shape is well formed")
 }
 
 // ── Hextile ──────────────────────────────────────────────────────────────────
@@ -181,20 +198,32 @@ fn continuum_hextile_is_understood_by_aurora() {
             ("solid", solid_framebuffer(w, h)),
         ] {
             let fb = continuum_fb(w, h, &px);
-            let region = ChangedRegion { x: 0, y: 0, width: w, height: h };
+            let region = ChangedRegion {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            };
 
             let mut encoded = Vec::new();
             fb.write_hextile_payload(&mut encoded, &region, &rgbx8888());
-            assert!(!encoded.is_empty(), "{shape}/{name}: encoder emitted nothing");
+            assert!(
+                !encoded.is_empty(),
+                "{shape}/{name}: encoder emitted nothing"
+            );
 
             // aurora measures the payload before decoding it, which is exactly
             // the "consumed exactly" assertion: if our framing disagreed with the
             // specification, the walk would either run short or read past the
             // end, and hextile_len says so before a pixel is written.
             let expected = hextile_len(&encoded, &aurora_pf(), w, h)
-                .unwrap_or_else(|e| panic!("{shape}/{name}: aurora could not measure our Hextile: {e:?}"))
+                .unwrap_or_else(|e| {
+                    panic!("{shape}/{name}: aurora could not measure our Hextile: {e:?}")
+                })
                 .unwrap_or_else(|| {
-                    panic!("{shape}/{name}: aurora's Hextile walk ran out of bytes; framing is wrong")
+                    panic!(
+                        "{shape}/{name}: aurora's Hextile walk ran out of bytes; framing is wrong"
+                    )
                 });
             assert_eq!(
                 expected,
@@ -203,7 +232,12 @@ fn continuum_hextile_is_understood_by_aurora() {
                 encoded.len()
             );
             let mut fb_out = AuroraFramebuffer::new(w, h);
-            let rect = AuroraRect { x: 0, y: 0, width: w, height: h };
+            let rect = AuroraRect {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            };
             decode_hextile(rect, &encoded, &aurora_pf(), &[], &mut fb_out)
                 .unwrap_or_else(|e| panic!("{shape}/{name}: aurora rejected our Hextile: {e:?}"));
 
@@ -223,13 +257,29 @@ fn continuum_hextile_handles_a_single_pixel() {
     let (w, h) = (1u16, 1u16);
     let px = vec![0x00AB_CDEFu32];
     let fb = continuum_fb(w, h, &px);
-    let region = ChangedRegion { x: 0, y: 0, width: w, height: h };
+    let region = ChangedRegion {
+        x: 0,
+        y: 0,
+        width: w,
+        height: h,
+    };
 
     let mut encoded = Vec::new();
     fb.write_hextile_payload(&mut encoded, &region, &rgbx8888());
     let mut out = AuroraFramebuffer::new(w, h);
-    decode_hextile(AuroraRect { x: 0, y: 0, width: w, height: h }, &encoded, &aurora_pf(), &[], &mut out)
-        .unwrap_or_else(|e| panic!("single-pixel Hextile rejected: {e:?}"));
+    decode_hextile(
+        AuroraRect {
+            x: 0,
+            y: 0,
+            width: w,
+            height: h,
+        },
+        &encoded,
+        &aurora_pf(),
+        &[],
+        &mut out,
+    )
+    .unwrap_or_else(|e| panic!("single-pixel Hextile rejected: {e:?}"));
     assert_eq!(out.pixels().to_vec(), px, "single pixel did not round-trip");
 }
 
@@ -264,12 +314,22 @@ fn continuum_hextile_handles_an_offset_region() {
     let mut encoded = Vec::new();
     fb.write_hextile_payload(
         &mut encoded,
-        &ChangedRegion { x: 0, y: 0, width: rw, height: rh },
+        &ChangedRegion {
+            x: 0,
+            y: 0,
+            width: rw,
+            height: rh,
+        },
         &rgbx8888(),
     );
     let mut out = AuroraFramebuffer::new(rw, rh);
     decode_hextile(
-        AuroraRect { x: 0, y: 0, width: rw, height: rh },
+        AuroraRect {
+            x: 0,
+            y: 0,
+            width: rw,
+            height: rh,
+        },
         &encoded,
         &aurora_pf(),
         &[],
@@ -277,7 +337,11 @@ fn continuum_hextile_handles_an_offset_region() {
     )
     .unwrap_or_else(|e| panic!("offset Hextile region rejected: {e:?}"));
 
-    assert_eq!(out.pixels().to_vec(), expected, "offset region pixels differ");
+    assert_eq!(
+        out.pixels().to_vec(),
+        expected,
+        "offset region pixels differ"
+    );
 }
 
 // ── Tight ────────────────────────────────────────────────────────────────────
@@ -325,7 +389,12 @@ fn continuum_tight_is_understood_by_aurora() {
             let mut payload = Vec::new();
             fb.write_tight_payload(&mut payload, &r, &rgbx8888());
             encodings.push((
-                AuroraRect { x: r.x, y: r.y, width: r.width, height: r.height },
+                AuroraRect {
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                },
                 payload,
             ));
         }
@@ -338,7 +407,10 @@ fn continuum_tight_is_understood_by_aurora() {
             let expected = payload_len(&payload, &aurora_pf(), rect.width, rect.height)
                 .unwrap_or_else(|e| panic!("{shape}: aurora could not measure Tight: {e:?}"))
                 .unwrap_or_else(|| {
-                    panic!("{shape}: aurora's Tight walk ran short at ({},{})", rect.x, rect.y)
+                    panic!(
+                        "{shape}: aurora's Tight walk ran short at ({},{})",
+                        rect.x, rect.y
+                    )
                 });
             assert_eq!(
                 expected,
@@ -351,10 +423,17 @@ fn continuum_tight_is_understood_by_aurora() {
             decoder
                 .decode(rect, &payload, &aurora_pf(), &[], &mut out)
                 .unwrap_or_else(|e| {
-                    panic!("{shape}: aurora rejected our Tight at ({},{}): {e:?}", rect.x, rect.y)
+                    panic!(
+                        "{shape}: aurora rejected our Tight at ({},{}): {e:?}",
+                        rect.x, rect.y
+                    )
                 });
         }
-        assert_eq!(out.pixels().to_vec(), px, "{shape}: pixels differ after Continuum -> aurora Tight");
+        assert_eq!(
+            out.pixels().to_vec(),
+            px,
+            "{shape}: pixels differ after Continuum -> aurora Tight"
+        );
     }
 }
 
@@ -373,7 +452,12 @@ fn continuum_raw_is_understood_by_aurora() {
         let mut encoded = Vec::new();
         fb.write_raw_payload(
             &mut encoded,
-            &ChangedRegion { x: 0, y: 0, width: w, height: h },
+            &ChangedRegion {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            },
             &rgbx8888(),
         );
         assert_eq!(
@@ -383,12 +467,20 @@ fn continuum_raw_is_understood_by_aurora() {
         );
 
         let mut out = AuroraFramebuffer::new(w, h);
-        let rect = AuroraRect { x: 0, y: 0, width: w, height: h };
+        let rect = AuroraRect {
+            x: 0,
+            y: 0,
+            width: w,
+            height: h,
+        };
         out.put_raw(rect, &encoded, &aurora_pf(), &[]);
-        assert_eq!(out.pixels().to_vec(), px, "{shape}: pixels differ after Continuum -> aurora Raw");
+        assert_eq!(
+            out.pixels().to_vec(),
+            px,
+            "{shape}: pixels differ after Continuum -> aurora Raw"
+        );
     }
 }
-
 
 // ── RRE ──────────────────────────────────────────────────────────────────────
 
@@ -398,14 +490,24 @@ fn continuum_rre_is_understood_by_aurora() {
     for &(w, h, shape) in SHAPES {
         let px = interesting_framebuffer(w, h);
         let fb = continuum_fb(w, h, &px);
-        let region = ChangedRegion { x: 0, y: 0, width: w, height: h };
+        let region = ChangedRegion {
+            x: 0,
+            y: 0,
+            width: w,
+            height: h,
+        };
 
         let mut encoded = Vec::new();
         fb.write_rre_payload(&mut encoded, &region, &rgbx8888());
         assert!(!encoded.is_empty(), "{shape}: RRE encoder emitted nothing");
         let mut out = AuroraFramebuffer::new(w, h);
         decode_rre(
-            AuroraRect { x: 0, y: 0, width: w, height: h },
+            AuroraRect {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            },
             &encoded,
             &aurora_pf(),
             &[],
@@ -420,4 +522,3 @@ fn continuum_rre_is_understood_by_aurora() {
         );
     }
 }
-
