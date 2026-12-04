@@ -1,52 +1,46 @@
-# Continuum Known Issues
+# Known issues and support boundaries
 
-## Resolved
+This list reflects source inspection and the latest CI result found during the
+2026-12-03 documentation review. It is not a complete bug tracker.
 
-- ~~**Client GUI exits silently under headless launch**~~ — Fixed with proper error handling and logging
-- ~~**Hardcoded loopback address**~~ — Fixed with CLI args and config file support
-- ~~**Self-signed cert regenerated every restart**~~ — Fixed with cert persistence
-- ~~**No access gating**~~ — Fixed: media/input streams require successful pairing
-- ~~**No reconnection logic**~~ — Fixed with exponential backoff reconnection
-- ~~**Intent stream per message**~~ — Fixed: intent streams are now properly managed
+## Build and CI
 
-## Active Issues
+The latest recorded `main` workflow run is
+[38162610603](https://github.com/LoopyLuci/Continuum/actions/runs/38162610603)
+on commit `c9d7d66`. The workspace check passed; Test, Clippy, Format, Doctest,
+and Audit failed. No newer run was found. Re-run the workflow before using
+these results as a current status.
 
-### Platform Support
+## Security
 
-- **Windows-only real capture**: Screen capture and input injection only work on Windows. macOS and Linux fall back to synthetic demo frames.
-- **Input injection on macOS/Linux**: Not implemented. Requires platform-specific backends (core-graphics, xdotool).
+- The server's default pairing code is `continuum`.
+- The server logs its configured pairing code at startup.
+- The QMP sidecar token is logged at startup.
+- The `--insecure` setting currently warns but is not consumed by the
+  transport, so its effective behavior does not match the warning/option name.
+- TLS uses self-signed certificates and TOFU pinning; this is not a CA-backed
+  server identity system.
+- The project has not published a verified private vulnerability-reporting
+  contact. See [SECURITY.md](../SECURITY.md).
 
-### Performance
+## Feature completeness
 
-- **JPEG-only encoding**: No H.264/H.265/AV1 hardware encoding. JPEG is CPU-bound and less efficient for video content.
-- **No GPU acceleration**: Frame encoding/decoding is CPU-only. GPU encode (NVENC, QuickSync) would significantly improve performance.
-- **Full-frame JPEG**: No delta encoding or region-of-interest compression. Every frame is a complete JPEG.
+- The `audio` feature's server handler is currently a no-op.
+- The server's file-transfer handlers and protocol types exist, but the full
+  user workflow and security properties need end-to-end verification.
+- Relay, ICE/NAT traversal, mobile, AI, enterprise, and plugin crates are not
+  evidence of complete application-level support.
+- Hardware encoder feature flags and platform-specific capture/input paths
+  need real hardware/OS validation.
+- The RFB server is separate library functionality and is not automatically
+  started by `continuum-server`.
+- The QMP sidecar is a local WebSocket control path and is not the main QUIC
+  remote-desktop session.
 
-### Network
+## Platform and runtime verification
 
-- **No NAT traversal**: Direct connection only. Internet access requires manual port forwarding or a relay server.
-- **No audio streaming**: Audio capture/playback is stubbed but not implemented.
-- **No file transfer**: File transfer protocol is defined but not implemented.
-
-### GUI
-
-- **No drag-and-drop**: File drag-and-drop onto the client window is not implemented.
-- **No multi-window**: Single window only. No support for multiple remote sessions.
-- **No session recording**: Recording/playback is stubbed but not implemented.
-
-## Workarounds
-
-### Headless Server
-
-The server can run headless (no display required). Only the client requires an interactive desktop session.
-
-### Non-Windows Platforms
-
-On macOS/Linux, the server will run but capture synthetic demo frames. Input injection is a no-op. This is useful for testing the transport layer.
-
-### Internet Access
-
-For internet access, either:
-1. Port forward 4433 UDP to the server
-2. Use the relay server (not yet implemented)
-3. Use a VPN (Tailscale, WireGuard) between client and server
+- Windows is the platform used by the main CI check/test/lint/format jobs, but
+  CI success alone does not verify interactive capture, input, or GUI behavior.
+- macOS and Linux support is not certified.
+- An interactive desktop end-to-end smoke test is still needed and is tracked
+  in [TODO.md](../TODO.md).

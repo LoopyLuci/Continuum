@@ -1,101 +1,48 @@
-# Deployment Guide
+# Deployment notes
 
-## Quick Start
+Continuum is not currently documented or verified as a production service.
+Use these steps only for controlled development and testing.
 
-### Server
-```bash
-cargo run --release -p continuum-server -- --listen 0.0.0.0:4433 --pairing-code YOUR_CODE
+## Build
+
+```powershell
+cargo build --release --bin continuum-server --bin continuum-client
 ```
 
-### Client
-```bash
-cargo run --release -p continuum-client -- --connect SERVER_ADDR --pairing-code YOUR_CODE
-```
+Binary locations depend on the target platform and build profile; Cargo writes
+them under `target/`.
 
-### Relay Server
-```bash
-cargo run --release -p relay-server -- --listen 0.0.0.0:4434
-```
+## Local test
 
-## Production Deployment
+Keep the server on loopback and use the local smoke-test steps in the
+[User Guide](USER_GUIDE.md). The default pairing code is weak, and the server
+logs the configured code.
 
-### Systemd Service (Linux)
+## LAN experiments
 
-Create `/etc/systemd/system/continuum-server.service`:
-```ini
-[Unit]
-Description=Continuum Server
-After=network.target
+`continuum-server` defaults to listening on `0.0.0.0:4433`, which binds all
+IPv4 interfaces. Before using a non-loopback address:
 
-[Service]
-Type=simple
-User=continuum
-WorkingDirectory=/opt/continuum
-ExecStart=/opt/continuum/continuum-server --listen 0.0.0.0:4433 --pairing-code YOUR_CODE
-Restart=always
-RestartSec=5
+- set a unique pairing code;
+- restrict UDP access to known peers with host/network firewall rules;
+- use PAKE mode (`--require-pake`) where supported by both ends;
+- do not enable `--insecure`;
+- treat server logs and recordings as sensitive;
+- stop the service after testing.
 
-[Install]
-WantedBy=multi-user.target
-```
+These precautions do not make the prototype production-ready.
 
-Enable and start:
-```bash
-sudo systemctl enable continuum-server
-sudo systemctl start continuum-server
-```
+## Services and containers
 
-### Windows Service
+The repository includes service and Docker artifacts, but this guide does not
+certify them as secure, supported deployment methods. Verify each artifact
+against the current CLI and platform before use. There is no supported
+Kubernetes, Windows-service, systemd, or container deployment contract.
 
-Use NSSM to install as a service:
-```cmd
-nssm install ContinuumServer "C:\Continuum\continuum-server.exe" "--listen 0.0.0.0:4433 --pairing-code YOUR_CODE"
-nssm start ContinuumServer
-```
+## QMP sidecar
 
-### Docker
+The QMP WebSocket sidecar is a separate local control surface for configured
+QEMU guests. Keep it loopback-only. It currently logs its generated or
+configured token; do not treat logs as safe to share.
 
-```bash
-docker build -t continuum-server .
-docker run -d -p 4433:4433 continuum-server --listen 0.0.0.0:4433 --pairing-code YOUR_CODE
-```
-
-## Configuration
-
-### Environment Variables
-- `CONTINUUM_LOG_LEVEL`: Set log level (trace, debug, info, warn, error)
-- `CONTINUUM_PAIRING_CODE`: Override pairing code
-- `CONTINUUM_LISTEN`: Override listen address
-
-### Config Files
-- Linux: `~/.config/continuum/identity.toml`
-- Windows: `%APPDATA%\continuum\identity.toml`
-- macOS: `~/Library/Application Support/continuum/identity.toml`
-
-## Security Considerations
-
-1. Use strong, unique pairing codes
-2. Enable TLS in production
-3. Restrict firewall access to port 4433
-4. Use relay server for NAT traversal
-5. Monitor audit logs regularly
-6. Keep software updated
-
-## Troubleshooting
-
-### Connection Issues
-- Verify firewall allows port 4433
-- Check pairing code matches on both ends
-- Verify SAS words match during pairing
-- Check logs for TLS/encryption errors
-
-### Performance Issues
-- Monitor CPU usage during encoding
-- Check network bandwidth
-- Verify hardware encoder availability
-- Review rate controller logs
-
-### Relay Issues
-- Verify relay server is reachable
-- Check relay secret matches
-- Verify both clients can connect to relay
+See [Security](SECURITY.md) and [Known Issues](KNOWN_ISSUES.md).
