@@ -15,6 +15,10 @@ const DEFAULT_ENDPOINT: &str = "http://127.0.0.1:50051";
 const MAX_FILE_BYTES: u64 = 200 * 1024 * 1024;
 type UiResult<T> = std::result::Result<T, String>;
 
+fn ui_error(error: anyhow::Error) -> String {
+    format!("{error:#}")
+}
+
 #[derive(Clone)]
 pub struct TransferDaemonClient {
     channel: AuthChannel,
@@ -435,7 +439,7 @@ impl TransferDaemonPanel {
                 Ok((client, identity))
             }
             .await
-            .map_err(|error: anyhow::Error| error.to_string());
+            .map_err(ui_error);
             let _ = event_tx.send(TransferEvent::Connected(result));
         });
     }
@@ -452,7 +456,7 @@ impl TransferDaemonPanel {
                 Ok((contacts, transfers))
             }
             .await
-            .map_err(|error: anyhow::Error| error.to_string());
+            .map_err(ui_error);
             let _ = event_tx.send(TransferEvent::Data(result));
         });
     }
@@ -475,7 +479,7 @@ impl TransferDaemonPanel {
                 Ok((messages, safety_number))
             }
             .await
-            .map_err(|error: anyhow::Error| error.to_string());
+            .map_err(ui_error);
             let _ = event_tx.send(TransferEvent::Conversation { contact_id, result });
         });
     }
@@ -497,7 +501,7 @@ impl TransferDaemonPanel {
                 Ok((phrase, identity))
             }
             .await
-            .map_err(|error: anyhow::Error| error.to_string());
+            .map_err(ui_error);
             let _ = event_tx.send(TransferEvent::IdentityCreated(result));
         });
     }
@@ -518,7 +522,7 @@ impl TransferDaemonPanel {
             let result = client
                 .add_contact(name, public_key, address)
                 .await
-                .map_err(|error| error.to_string());
+                .map_err(ui_error);
             let _ = event_tx.send(TransferEvent::ContactAdded(result));
         });
     }
@@ -540,7 +544,7 @@ impl TransferDaemonPanel {
                 .send_text(contact_id, text)
                 .await
                 .map(|()| "Message queued with TransferDaemon.".into())
-                .map_err(|error| error.to_string());
+                .map_err(ui_error);
             let _ = event_tx.send(TransferEvent::TextSent(result, sent_text));
         });
     }
@@ -561,7 +565,7 @@ impl TransferDaemonPanel {
                 .send_file(contact_id, path)
                 .await
                 .map(|()| "File queued with TransferDaemon.".into())
-                .map_err(|error| error.to_string());
+                .map_err(ui_error);
             let _ = event_tx.send(TransferEvent::Action(result));
         });
     }
@@ -775,8 +779,31 @@ fn downloads_dir() -> std::path::PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{mime_type, validate_local_endpoint};
+    use super::{mime_type, ui_error, validate_local_endpoint};
     use std::path::Path;
+
+    #[test]
+    fn ui_errors_include_the_underlying_cause() {
+        let error = anyhow::anyhow!("connection refused")
+            .context("Could not connect to TransferDaemon on the local machine");
+
+        assert_eq!(
+            ui_error(error),
+            "Could not connect to TransferDaemon on the local machine: connection refused"
+        );
+    }
+
+    #[test]
+    fn ui_errors_include_grpc_status_details() {
+        let error = anyhow::Error::new(tonic::Status::unimplemented(
+            "daemon API does not support this request",
+        ))
+        .context("TransferDaemon identity request failed");
+
+        let message = ui_error(error);
+        assert!(message.contains("Unimplemented"));
+        assert!(message.contains("daemon API does not support this request"));
+    }
 
     #[test]
     fn transferd_endpoint_must_be_loopback_http() {

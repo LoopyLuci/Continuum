@@ -25,6 +25,12 @@ must use plain HTTP on a literal loopback IP; remote hosts, DNS names, and TLS
 endpoints are not accepted. This keeps the bearer token on the local machine and
 prevents the desktop UI from sending it to a remote service.
 
+If TransferDaemon is unavailable or authentication fails, the panel shows the
+connection error and allows retrying. The current gRPC API has no version
+negotiation method; an incompatible daemon reports its gRPC status on the first
+unsupported request. Update Continuum and TransferDaemon together rather than
+falling back to the disabled direct file-transfer route.
+
 ## Identity and protocol boundary
 
 Continuum remote-desktop pairing and TransferDaemon contacts are separate trust
