@@ -28,6 +28,7 @@ or compatibility promise.
 
 ### Fixed
 - Client app struct initialization now matches declared fields after feature additions.
+- Upgraded the TransferDaemon gRPC client to tonic 0.12 and removed the h2 0.3.27 advisory exception.
 
 ## [0.2.0] - 2026-08-28
 

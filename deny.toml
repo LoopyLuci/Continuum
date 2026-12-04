@@ -10,7 +10,6 @@ ignore = [
     { id = "RUSTSEC-2026-0620", reason = "The affected curve25519-dalek AVX-512 backend requires a nightly build and AVX-512 target features; CI uses stable and does not enable target-cpu=native. x25519 scalar multiplication is explicitly unaffected." },
     { id = "RUSTSEC-2026-0194", reason = "Affected quick-xml versions are transitive only through platform GUI dependencies (Wayland code generation, zbus, and Windows-only screenshots). The application does not parse untrusted XML through these paths; upstream dependents must move to quick-xml 0.41 before this can be removed." },
     { id = "RUSTSEC-2026-0195", reason = "Affected quick-xml versions are transitive only through platform GUI dependencies (Wayland code generation, zbus, and Windows-only screenshots). The application does not parse untrusted XML through these paths; upstream dependents must move to quick-xml 0.41 before this can be removed." },
-    { id = "RUSTSEC-2026-0258", reason = "h2 0.3.27 is pulled by tonic 0.11 and hyper 0.14; the integration uses the loopback-only TransferDaemon control API. The daemon defaults to loopback, and the Continuum client rejects non-loopback endpoints. Remove this exception after a coordinated tonic/h2 upgrade." },
 ]
 
 [licenses]
