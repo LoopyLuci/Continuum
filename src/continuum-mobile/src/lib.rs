@@ -1,5 +1,5 @@
 pub mod ffi;
 pub mod input;
 
-pub use ffi::{MobileClient, MobileClientConfig, InputEvent, ConnectionState};
-pub use input::{TouchInput, GestureInput, AccelerometerInput};
+pub use ffi::{ConnectionState, InputEvent, MobileClient, MobileClientConfig};
+pub use input::{AccelerometerInput, GestureInput, TouchInput};

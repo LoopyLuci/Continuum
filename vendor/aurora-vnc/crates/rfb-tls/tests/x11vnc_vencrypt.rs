@@ -44,8 +44,11 @@ impl Drop for Fixture {
 }
 
 fn der_of(pem_path: &Path) -> Vec<u8> {
-    let out =
-        Command::new("openssl").args(["x509", "-outform", "DER", "-in"]).arg(pem_path).output().expect("openssl x509");
+    let out = Command::new("openssl")
+        .args(["x509", "-outform", "DER", "-in"])
+        .arg(pem_path)
+        .output()
+        .expect("openssl x509");
     assert!(out.status.success());
     out.stdout
 }
@@ -67,8 +70,22 @@ fn x11vnc_ssl(password: Option<&str>) -> Option<Fixture> {
     ));
     std::fs::create_dir_all(&dir).expect("create fixture dir");
     let ok = Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost"])
-        .args(["-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1", "-keyout"])
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "2",
+            "-subj",
+            "/CN=localhost",
+        ])
+        .args([
+            "-addext",
+            "subjectAltName=DNS:localhost,IP:127.0.0.1",
+            "-keyout",
+        ])
         .arg(dir.join("key.pem"))
         .arg("-out")
         .arg(dir.join("cert.pem"))
@@ -85,21 +102,35 @@ fn x11vnc_ssl(password: Option<&str>) -> Option<Fixture> {
     std::fs::write(dir.join("server.pem"), pem).expect("write server.pem");
     let cert_sha256 = fingerprint_sha256(&der_of(&dir.join("cert.pem")));
 
-    let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).expect("free port").port();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .expect("free port")
+        .port();
     let fdfile = dir.join("displayfd");
     let xvfb = Command::new("sh")
         .arg("-c")
-        .arg(format!("exec Xvfb -displayfd 3 -screen 0 {W}x{H}x24 -nolisten tcp 3>'{}'", fdfile.display()))
+        .arg(format!(
+            "exec Xvfb -displayfd 3 -screen 0 {W}x{H}x24 -nolisten tcp 3>'{}'",
+            fdfile.display()
+        ))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn Xvfb");
-    let mut fx = Fixture { procs: vec![xvfb], dir: dir.clone(), port, cert_sha256 };
+    let mut fx = Fixture {
+        procs: vec![xvfb],
+        dir: dir.clone(),
+        port,
+        cert_sha256,
+    };
     let deadline = Instant::now() + Duration::from_secs(15);
     let display: u32 = loop {
         if let Ok(s) = std::fs::read_to_string(&fdfile) {
             if s.ends_with('\n') {
-                break s.trim().parse().expect("Xvfb -displayfd wrote a display number");
+                break s
+                    .trim()
+                    .parse()
+                    .expect("Xvfb -displayfd wrote a display number");
             }
         }
         if Instant::now() > deadline {
@@ -109,18 +140,37 @@ fn x11vnc_ssl(password: Option<&str>) -> Option<Fixture> {
         sleep(Duration::from_millis(20));
     };
     let mut cmd = Command::new("x11vnc");
-    cmd.args(["-display", &format!(":{display}"), "-rfbport", &port.to_string()])
-        .args(["-localhost", "-forever", "-shared", "-quiet", "-noxdamage", "-noshm"])
-        .args(["-vencrypt", "nodh:only", "-anontls", "never", "-ssl"])
-        .arg(dir.join("server.pem"));
+    cmd.args([
+        "-display",
+        &format!(":{display}"),
+        "-rfbport",
+        &port.to_string(),
+    ])
+    .args([
+        "-localhost",
+        "-forever",
+        "-shared",
+        "-quiet",
+        "-noxdamage",
+        "-noshm",
+    ])
+    .args(["-vencrypt", "nodh:only", "-anontls", "never", "-ssl"])
+    .arg(dir.join("server.pem"));
     match password {
         Some(p) => cmd.args(["-passwd", p]),
         None => cmd.arg("-nopw"),
     };
-    fx.procs.push(cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("spawn x11vnc"));
+    fx.procs.push(
+        cmd.stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn x11vnc"),
+    );
     while TcpStream::connect(("127.0.0.1", port)).is_err() {
         if Instant::now() > deadline {
-            skip(format_args!("x11vnc -ssl did not start (built without OpenSSL?)"));
+            skip(format_args!(
+                "x11vnc -ssl did not start (built without OpenSSL?)"
+            ));
             return None;
         }
         sleep(Duration::from_millis(50));
@@ -144,10 +194,18 @@ fn tls(fx: &Fixture) -> ClientTls {
 
 #[test]
 fn x509vnc_with_x11vnc_over_tls13_then_framebuffer_update() {
-    let Some(fx) = x11vnc_ssl(Some("s3cret")) else { return };
-    let cfg = ClientConfig { password: Some(b"s3cret".to_vec()), ..ClientConfig::encrypted() };
+    let Some(fx) = x11vnc_ssl(Some("s3cret")) else {
+        return;
+    };
+    let cfg = ClientConfig {
+        password: Some(b"s3cret".to_vec()),
+        ..ClientConfig::encrypted()
+    };
     let mut c = connect(sock(fx.port), ClientHandshake::new(cfg), Some(&tls(&fx))).unwrap();
-    assert_eq!(c.handshake.vencrypt_subtype(), Some(VeNCryptSubtype::X509Vnc));
+    assert_eq!(
+        c.handshake.vencrypt_subtype(),
+        Some(VeNCryptSubtype::X509Vnc)
+    );
     let info = c.stream.tls_info().unwrap();
     assert_eq!(info.protocol, ProtocolVersion::TLSv1_3);
     assert_eq!(info.peer_certificate_sha256, Some(fx.cert_sha256));
@@ -157,7 +215,14 @@ fn x509vnc_with_x11vnc_over_tls13_then_framebuffer_update() {
     // The upgraded stream carries the normal message phase.
     let mut out = Vec::new();
     ClientMessage::SetEncodings(vec![Encoding::Raw]).encode(&mut out);
-    ClientMessage::FramebufferUpdateRequest { incremental: false, x: 0, y: 0, width: W, height: H }.encode(&mut out);
+    ClientMessage::FramebufferUpdateRequest {
+        incremental: false,
+        x: 0,
+        y: 0,
+        width: W,
+        height: H,
+    }
+    .encode(&mut out);
     c.stream.write_all(&out).unwrap();
     c.stream.flush().unwrap();
     let mut buf = c.leftover;
@@ -167,7 +232,11 @@ fn x509vnc_with_x11vnc_over_tls13_then_framebuffer_update() {
         assert!(n > 0, "x11vnc closed the TLS stream");
         buf.extend_from_slice(&chunk[..n]);
     }
-    assert_eq!(buf[0], 0, "expected a FramebufferUpdate, got message type {}", buf[0]);
+    assert_eq!(
+        buf[0], 0,
+        "expected a FramebufferUpdate, got message type {}",
+        buf[0]
+    );
 }
 
 /// How a wrong-password attempt ended.
@@ -186,7 +255,10 @@ enum Refusal {
 /// accepts the password or the handshake fails anywhere else.
 fn wrong_password_attempt(fx: &Fixture, password: &[u8]) -> Refusal {
     use rfb_tls::{Stream, TlsError};
-    let cfg = ClientConfig { password: Some(password.to_vec()), ..ClientConfig::encrypted() };
+    let cfg = ClientConfig {
+        password: Some(password.to_vec()),
+        ..ClientConfig::encrypted()
+    };
     let mut hs = ClientHandshake::new(cfg);
     let tls = tls(fx);
     let mut stream = Stream::Plain(sock(fx.port));
@@ -207,18 +279,30 @@ fn wrong_password_attempt(fx: &Fixture, password: &[u8]) -> Refusal {
     loop {
         let out = hs.take_output();
         if !out.is_empty() {
-            stream.write_all(&out).and_then(|()| stream.flush()).expect("send handshake bytes");
+            stream
+                .write_all(&out)
+                .and_then(|()| stream.flush())
+                .expect("send handshake bytes");
             // With X509Vnc the client's first output inside TLS is the 16-byte
             // DES response to the server's challenge. Anything after it is
             // ClientInit, which only follows a successful SecurityResult.
             if in_tls {
-                assert!(!auth_response_sent, "x11vnc accepted a wrong password (client sent ClientInit)");
-                assert_eq!(out.len(), 16, "expected the 16-byte VNC auth response inside TLS");
+                assert!(
+                    !auth_response_sent,
+                    "x11vnc accepted a wrong password (client sent ClientInit)"
+                );
+                assert_eq!(
+                    out.len(),
+                    16,
+                    "expected the 16-byte VNC auth response inside TLS"
+                );
                 auth_response_sent = true;
             }
         }
         if hs.needs_tls().is_some() {
-            stream = stream.upgrade_client(tls.config.clone(), &tls.server_name, &buf).expect("TLS 1.3 handshake");
+            stream = stream
+                .upgrade_client(tls.config.clone(), &tls.server_name, &buf)
+                .expect("TLS 1.3 handshake");
             buf.clear();
             hs.tls_established().expect("VeNCrypt continues after TLS");
             in_tls = true;
@@ -233,8 +317,12 @@ fn wrong_password_attempt(fx: &Fixture, password: &[u8]) -> Refusal {
         };
         match read {
             Ok(n) => buf.extend_from_slice(&chunk[..n]),
-            Err(e) if early_close(&e) && auth_response_sent => return Refusal::ClosedAfterAuthResponse(e.to_string()),
-            Err(e) => panic!("connection failed before the auth response was sent (in TLS: {in_tls}): {e}"),
+            Err(e) if early_close(&e) && auth_response_sent => {
+                return Refusal::ClosedAfterAuthResponse(e.to_string())
+            }
+            Err(e) => panic!(
+                "connection failed before the auth response was sent (in TLS: {in_tls}): {e}"
+            ),
         }
         match hs.receive(&buf) {
             Ok(used) => drop(buf.drain(..used)),
@@ -246,23 +334,38 @@ fn wrong_password_attempt(fx: &Fixture, password: &[u8]) -> Refusal {
 
 #[test]
 fn x509vnc_wrong_password_is_refused_by_x11vnc() {
-    let Some(fx) = x11vnc_ssl(Some("s3cret")) else { return };
+    let Some(fx) = x11vnc_ssl(Some("s3cret")) else {
+        return;
+    };
     // x11vnc -ssl relays through its OpenSSL helper, which sometimes drops
     // the TCP connection (no close_notify) before the SecurityResult failure
     // is flushed. Either way the session never comes up; spec/PROFILE.md
     // 10.2 says clients treat that close as an authentication failure.
     match wrong_password_attempt(&fx, b"wrong") {
         Refusal::AuthFailed(reason) => eprintln!("refused with SecurityResult: {reason:?}"),
-        Refusal::ClosedAfterAuthResponse(e) => eprintln!("refused by closing after the auth response: {e}"),
+        Refusal::ClosedAfterAuthResponse(e) => {
+            eprintln!("refused by closing after the auth response: {e}")
+        }
     }
 }
 
 #[test]
 fn x509none_with_x11vnc_and_pin_mismatch_is_rejected() {
     let Some(fx) = x11vnc_ssl(None) else { return };
-    let c = connect(sock(fx.port), ClientHandshake::new(ClientConfig::encrypted()), Some(&tls(&fx))).unwrap();
-    assert_eq!(c.handshake.vencrypt_subtype(), Some(VeNCryptSubtype::X509None));
-    assert_eq!(c.stream.tls_info().unwrap().protocol, ProtocolVersion::TLSv1_3);
+    let c = connect(
+        sock(fx.port),
+        ClientHandshake::new(ClientConfig::encrypted()),
+        Some(&tls(&fx)),
+    )
+    .unwrap();
+    assert_eq!(
+        c.handshake.vencrypt_subtype(),
+        Some(VeNCryptSubtype::X509None)
+    );
+    assert_eq!(
+        c.stream.tls_info().unwrap().protocol,
+        ProtocolVersion::TLSv1_3
+    );
 
     let mut wrong = fx.cert_sha256;
     wrong[31] ^= 0xff;
@@ -270,8 +373,20 @@ fn x509none_with_x11vnc_and_pin_mismatch_is_rejected() {
         config: client_config(ServerVerification::PinnedSha256(wrong)).unwrap(),
         server_name: "localhost".into(),
     };
-    let err = connect(sock(fx.port), ClientHandshake::new(ClientConfig::encrypted()), Some(&bad)).err().unwrap();
-    assert!(matches!(err, rfb_tls::TlsError::Tls(rfb_tls::rustls::Error::InvalidCertificate(_))), "{err}");
+    let err = connect(
+        sock(fx.port),
+        ClientHandshake::new(ClientConfig::encrypted()),
+        Some(&bad),
+    )
+    .err()
+    .unwrap();
+    assert!(
+        matches!(
+            err,
+            rfb_tls::TlsError::Tls(rfb_tls::rustls::Error::InvalidCertificate(_))
+        ),
+        "{err}"
+    );
 }
 
 /// A missing reference tool (or one that fails to start) skips the test,

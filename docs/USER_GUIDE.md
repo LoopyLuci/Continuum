@@ -5,6 +5,7 @@
 ### Requirements
 - Rust 1.75+ (stable)
 - Windows (full capture/input), macOS or Linux (capture via `scrap`, input via `libxdo`/`core-graphics`)
+- Linux builds require X11/XCB and XDo development libraries; on Debian/Ubuntu install `libxdo-dev`, `libxcb1-dev`, `libxcb-shm0-dev`, and `libxcb-randr0-dev`.
 
 ### Build
 

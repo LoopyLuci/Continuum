@@ -64,13 +64,11 @@
 
 use rfb_proto::codec::{DecodeError, Limits, PutBe};
 use rfb_proto::messages::ClientMessage as AuroraClientMessage;
+use rfb_proto::types::Version as AuroraVersion;
 use rfb_proto::types::{Encoding as AuroraEncoding, SecurityType as AuroraSecurityType};
 use rfb_proto::types::{PixelFormat as AuroraPixelFormat, ServerInit as AuroraServerInit};
-use rfb_proto::types::Version as AuroraVersion;
 
-use super::proto::{
-    ClientMessage, PixelFormat, Rect, SecurityType, ServerInit, VersionDecision,
-};
+use super::proto::{ClientMessage, PixelFormat, Rect, SecurityType, ServerInit, VersionDecision};
 use super::RfbError;
 
 /// The reader/writer bounds `rfb-proto` enforces while parsing.
@@ -133,7 +131,6 @@ fn decode_err(e: DecodeError) -> RfbError {
 /// `rfb-proto` clamps because a 3.889 client speaks the 3.8 handshake, while
 /// Continuum additionally refuses 3.4 to 3.6 outright, because those were never
 /// implemented and saying so beats speaking a dialect nobody wrote.
-#[must_use]
 pub fn parse_client_version(buf: &[u8]) -> Result<u16, RfbError> {
     // `rfb-proto` only returns the clamped variant, so re-read the raw
     // digits to report what the peer actually said. Clamping is a *message
@@ -166,8 +163,10 @@ pub fn parse_client_version(buf: &[u8]) -> Result<u16, RfbError> {
             unreachable!("rfb-proto accepted a version we could not read")
         }
     };
-    let major = u16::try_from(major).map_err(|_| RfbError::Protocol("version major too large".into()))?;
-    let minor = u16::try_from(minor).map_err(|_| RfbError::Protocol("version minor too large".into()))?;
+    let major =
+        u16::try_from(major).map_err(|_| RfbError::Protocol("version major too large".into()))?;
+    let minor =
+        u16::try_from(minor).map_err(|_| RfbError::Protocol("version minor too large".into()))?;
     // Validate the banner shape through the real parser, so a malformed line
     // is rejected for the same reason aurora would reject it.
     AuroraVersion::decode(buf).map_err(decode_err)?;
@@ -346,11 +345,7 @@ fn from_aurora_message(msg: AuroraClientMessage) -> ClientMessage {
             height,
         },
         AuroraClientMessage::KeyEvent { down, keysym } => ClientMessage::KeyEvent { down, keysym },
-        AuroraClientMessage::PointerEvent {
-            button_mask,
-            x,
-            y,
-        } => ClientMessage::PointerEvent {
+        AuroraClientMessage::PointerEvent { button_mask, x, y } => ClientMessage::PointerEvent {
             x,
             y,
             mask: button_mask,
@@ -815,7 +810,11 @@ mod tests {
     fn security_result_omits_reason_on_success() {
         let mut out = Vec::new();
         write_security_result(&mut out, true, Some("ignored"));
-        assert_eq!(out.len(), 4, "a successful SecurityResult is just the status");
+        assert_eq!(
+            out.len(),
+            4,
+            "a successful SecurityResult is just the status"
+        );
         assert_eq!(out, vec![0, 0, 0, 0]);
     }
 

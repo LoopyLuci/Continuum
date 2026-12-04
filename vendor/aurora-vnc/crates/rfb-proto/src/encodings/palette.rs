@@ -11,7 +11,12 @@ pub(crate) struct Palette {
 impl Palette {
     /// Tracks at most `cap` (<= 256) colours.
     pub fn new(cap: usize) -> Self {
-        Palette { keys: [0; 512], idx: [0; 512], colours: Vec::with_capacity(cap), cap: cap.min(256) }
+        Palette {
+            keys: [0; 512],
+            idx: [0; 512],
+            colours: Vec::with_capacity(cap),
+            cap: cap.min(256),
+        }
     }
 
     fn slot(v: u32) -> usize {

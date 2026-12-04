@@ -34,7 +34,10 @@ impl CursorShape {
 
     /// RGBA bytes in row order, as most window systems want them.
     pub fn rgba(&self) -> Vec<u8> {
-        self.argb.iter().flat_map(|&p| [(p >> 16) as u8, (p >> 8) as u8, p as u8, (p >> 24) as u8]).collect()
+        self.argb
+            .iter()
+            .flat_map(|&p| [(p >> 16) as u8, (p >> 8) as u8, p as u8, (p >> 24) as u8])
+            .collect()
     }
 }
 
@@ -45,7 +48,9 @@ fn mask_stride(width: u16) -> usize {
 /// Bytes of payload for a `width` x `height` cursor.
 pub fn payload_len(pf: &PixelFormat, width: u16, height: u16) -> Result<usize, String> {
     if width > MAX_CURSOR_SIDE || height > MAX_CURSOR_SIDE {
-        return Err(format!("cursor of {width}x{height} exceeds the {MAX_CURSOR_SIDE}x{MAX_CURSOR_SIDE} limit"));
+        return Err(format!(
+            "cursor of {width}x{height} exceeds the {MAX_CURSOR_SIDE}x{MAX_CURSOR_SIDE} limit"
+        ));
     }
     let bpp = pf.bytes_per_pixel();
     Ok(width as usize * height as usize * bpp + mask_stride(width) * height as usize)
@@ -63,11 +68,17 @@ pub fn decode(
 ) -> Result<CursorShape, String> {
     let need = payload_len(pf, width, height)?;
     if data.len() != need {
-        return Err(format!("cursor payload is {} bytes, expected {need}", data.len()));
+        return Err(format!(
+            "cursor payload is {} bytes, expected {need}",
+            data.len()
+        ));
     }
     // A hotspot outside the image is meaningless; clamp it rather than fail,
     // since some servers send (w, h) for "bottom right".
-    let (hot_x, hot_y) = (hot_x.min(width.saturating_sub(1)), hot_y.min(height.saturating_sub(1)));
+    let (hot_x, hot_y) = (
+        hot_x.min(width.saturating_sub(1)),
+        hot_y.min(height.saturating_sub(1)),
+    );
     let bpp = pf.bytes_per_pixel();
     let (w, h) = (width as usize, height as usize);
     let (pixels, mask) = data.split_at(w * h * bpp);
@@ -76,12 +87,22 @@ pub fn decode(
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
-            let rgb = to_rgb(read_pixel(&pixels[i * bpp..(i + 1) * bpp], pf), pf, colour_map);
+            let rgb = to_rgb(
+                read_pixel(&pixels[i * bpp..(i + 1) * bpp], pf),
+                pf,
+                colour_map,
+            );
             let opaque = mask[y * stride + x / 8] & (0x80 >> (x % 8)) != 0;
             argb.push(if opaque { 0xff00_0000 | rgb } else { 0 });
         }
     }
-    Ok(CursorShape { width, height, hot_x, hot_y, argb })
+    Ok(CursorShape {
+        width,
+        height,
+        hot_x,
+        hot_y,
+        argb,
+    })
 }
 
 #[cfg(test)]
@@ -124,8 +145,15 @@ mod tests {
     fn arrow_with_odd_width_round_trips() {
         // 11 wide so mask rows need padding; a triangle "arrow".
         let (w, h) = (11, 17);
-        let shape = |x: u16, y: u16| (x <= y).then_some(if x == 0 || x == y { 0x000000 } else { 0xffffff });
-        for pf in [RGBX, PixelFormat { big_endian: true, ..RGBX }] {
+        let shape =
+            |x: u16, y: u16| (x <= y).then_some(if x == 0 || x == y { 0x000000 } else { 0xffffff });
+        for pf in [
+            RGBX,
+            PixelFormat {
+                big_endian: true,
+                ..RGBX
+            },
+        ] {
             let data = encode(&pf, w, h, shape);
             assert_eq!(data.len(), payload_len(&pf, w, h).unwrap());
             let c = decode(&data, &pf, &[], 1, 2, w, h).unwrap();
@@ -153,7 +181,9 @@ mod tests {
             blue_shift: 0,
             ..RGBX
         };
-        let data = encode(&pf, 3, 1, |x, _| [Some(0xff0000), None, Some(0x0000ff)][x as usize]);
+        let data = encode(&pf, 3, 1, |x, _| {
+            [Some(0xff0000), None, Some(0x0000ff)][x as usize]
+        });
         let c = decode(&data, &pf, &[], 0, 0, 3, 1).unwrap();
         assert_eq!(c.argb, vec![0xffff0000, 0, 0xff0000ff]);
     }

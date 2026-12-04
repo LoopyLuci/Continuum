@@ -15,7 +15,12 @@ pub const SECURITY_LADDER: &[SecurityType] = &[SecurityType::VeNCrypt, SecurityT
 
 /// Frame encodings a viewer should advertise. Pseudo-encodings are not here;
 /// callers append the ones they implement.
-pub const ENCODING_LADDER: &[Encoding] = &[Encoding::Tight, Encoding::Zrle, Encoding::CopyRect, Encoding::Raw];
+pub const ENCODING_LADDER: &[Encoding] = &[
+    Encoding::Tight,
+    Encoding::Zrle,
+    Encoding::CopyRect,
+    Encoding::Raw,
+];
 
 /// First item of `prefer` that `offered` contains.
 pub fn select<T: Copy + PartialEq>(prefer: &[T], offered: &[T]) -> Option<T> {
@@ -49,16 +54,28 @@ mod tests {
     #[test]
     fn prefers_vencrypt_but_falls_back_to_classic() {
         let offered = [SecurityType::VncAuth, SecurityType::VeNCrypt];
-        assert_eq!(select_security(SECURITY_LADDER, &offered), Some(SecurityType::VeNCrypt));
+        assert_eq!(
+            select_security(SECURITY_LADDER, &offered),
+            Some(SecurityType::VeNCrypt)
+        );
         let old = [SecurityType::VncAuth];
-        assert_eq!(select_security(SECURITY_LADDER, &old), Some(SecurityType::VncAuth));
+        assert_eq!(
+            select_security(SECURITY_LADDER, &old),
+            Some(SecurityType::VncAuth)
+        );
     }
 
     #[test]
     fn unknown_security_is_skipped() {
         let offered = [SecurityType::Other(30), SecurityType::VncAuth];
-        assert_eq!(select_security(SECURITY_LADDER, &offered), Some(SecurityType::VncAuth));
-        assert_eq!(select_security(SECURITY_LADDER, &[SecurityType::Other(17)]), None);
+        assert_eq!(
+            select_security(SECURITY_LADDER, &offered),
+            Some(SecurityType::VncAuth)
+        );
+        assert_eq!(
+            select_security(SECURITY_LADDER, &[SecurityType::Other(17)]),
+            None
+        );
     }
 
     #[test]

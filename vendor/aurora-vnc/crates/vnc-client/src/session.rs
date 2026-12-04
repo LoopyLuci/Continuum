@@ -14,8 +14,8 @@
 use std::fmt;
 
 use rfb_proto::{
-    ClientConfig, ClientHandshake, ClientMessage, DecodeError, Encoding, HandshakeError, PixelFormat, RectHeader,
-    ServerInit, ServerMessage,
+    ClientConfig, ClientHandshake, ClientMessage, DecodeError, Encoding, HandshakeError,
+    PixelFormat, RectHeader, ServerInit, ServerMessage,
 };
 
 use rfb_tls::{TlsInfo, TlsSession};
@@ -38,7 +38,9 @@ pub struct TlsOptions {
 
 impl fmt::Debug for TlsOptions {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TlsOptions").field("server_name", &self.server_name).finish_non_exhaustive()
+        f.debug_struct("TlsOptions")
+            .field("server_name", &self.server_name)
+            .finish_non_exhaustive()
     }
 }
 
@@ -86,7 +88,11 @@ impl Default for SessionOptions {
 impl SessionOptions {
     /// Encrypted-only session: VeNCrypt with certificate-authenticated TLS 1.3.
     pub fn encrypted(tls: TlsOptions) -> Self {
-        SessionOptions { handshake: ClientConfig::encrypted(), tls: Some(tls), ..Default::default() }
+        SessionOptions {
+            handshake: ClientConfig::encrypted(),
+            tls: Some(tls),
+            ..Default::default()
+        }
     }
 }
 
@@ -278,7 +284,10 @@ impl Session {
     /// Negotiated TLS parameters, once the TLS handshake has completed.
     /// How many rectangles of `encoding` have been decoded (diagnostics, tests).
     pub fn rect_count(&self, encoding: Encoding) -> u64 {
-        self.rect_counts.iter().find(|(e, _)| *e == encoding).map_or(0, |(_, n)| *n)
+        self.rect_counts
+            .iter()
+            .find(|(e, _)| *e == encoding)
+            .map_or(0, |(_, n)| *n)
     }
 
     /// How many Tight rectangles arrived as lossy JPEG.
@@ -298,7 +307,9 @@ impl Session {
     /// it is already that size. The answer arrives as [`Event::Resized`] or
     /// [`Event::ResizeRefused`].
     pub fn request_desktop_size(&mut self, width: u16, height: u16) -> bool {
-        let Some(current) = &self.screens else { return false };
+        let Some(current) = &self.screens else {
+            return false;
+        };
         if !self.is_connected()
             || width == 0
             || height == 0
@@ -308,7 +319,12 @@ impl Session {
             return false;
         }
         let screens = desktop::single_screen(current, width, height);
-        ClientMessage::SetDesktopSize { width, height, screens }.encode(&mut self.out);
+        ClientMessage::SetDesktopSize {
+            width,
+            height,
+            screens,
+        }
+        .encode(&mut self.out);
         true
     }
 
@@ -373,7 +389,9 @@ impl Session {
     fn feed_wire(&mut self, input: &[u8]) -> Result<(), ClientError> {
         match &mut self.tls {
             Some(tls) => {
-                let plain = tls.receive(input).map_err(|e| ClientError::Tls(e.to_string()))?;
+                let plain = tls
+                    .receive(input)
+                    .map_err(|e| ClientError::Tls(e.to_string()))?;
                 self.inbuf.extend_from_slice(&plain);
                 if tls.peer_closed() && plain.is_empty() && self.inbuf.is_empty() {
                     return Err(ClientError::Tls("server closed the TLS session".into()));
@@ -386,16 +404,18 @@ impl Session {
 
     /// The handshake asked for TLS: flush what it queued in the clear, start
     /// TLS, and re-feed any bytes already read as TLS ciphertext.
-    fn start_tls(&mut self, hs_out: Vec<u8>, leftover_ciphertext: Vec<u8>) -> Result<(), ClientError> {
-        let opts = self
-            .opts
-            .tls
-            .clone()
-            .ok_or_else(|| ClientError::Tls("server chose VeNCrypt but no TLS settings were given".into()))?;
+    fn start_tls(
+        &mut self,
+        hs_out: Vec<u8>,
+        leftover_ciphertext: Vec<u8>,
+    ) -> Result<(), ClientError> {
+        let opts = self.opts.tls.clone().ok_or_else(|| {
+            ClientError::Tls("server chose VeNCrypt but no TLS settings were given".into())
+        })?;
         self.wire_out.extend(std::mem::take(&mut self.out));
         self.wire_out.extend(hs_out);
-        let mut tls =
-            TlsSession::client(opts.config, &opts.server_name).map_err(|e| ClientError::Tls(e.to_string()))?;
+        let mut tls = TlsSession::client(opts.config, &opts.server_name)
+            .map_err(|e| ClientError::Tls(e.to_string()))?;
         self.wire_out.extend(tls.take_output()); // ClientHello
         self.tls = Some(tls);
         self.feed_wire(&leftover_ciphertext)
@@ -410,7 +430,9 @@ impl Session {
                 Ok(true) => {
                     // Switched to TLS mid-buffer: the rest is ciphertext.
                     let rest = buf[pos..].to_vec();
-                    let Phase::Handshake(hs) = &mut self.phase else { unreachable!() };
+                    let Phase::Handshake(hs) = &mut self.phase else {
+                        unreachable!()
+                    };
                     let hs_out = hs.take_output();
                     hs.tls_established()?;
                     self.start_tls(hs_out, rest)?;
@@ -425,7 +447,12 @@ impl Session {
     }
 
     /// Returns `Ok(true)` when the handshake paused for TLS at `*pos`.
-    fn pump_buf(&mut self, buf: &[u8], pos: &mut usize, events: &mut Vec<Event>) -> Result<bool, ClientError> {
+    fn pump_buf(
+        &mut self,
+        buf: &[u8],
+        pos: &mut usize,
+        events: &mut Vec<Event>,
+    ) -> Result<bool, ClientError> {
         if let Phase::Handshake(hs) = &mut self.phase {
             loop {
                 if hs.needs_tls().is_some() {
@@ -447,7 +474,10 @@ impl Session {
                 return Ok(false);
             }
             self.out.extend(hs.take_output());
-            let si = hs.server_init().cloned().ok_or_else(|| proto("handshake done without ServerInit"))?;
+            let si = hs
+                .server_init()
+                .cloned()
+                .ok_or_else(|| proto("handshake done without ServerInit"))?;
             self.phase = Phase::Normal;
             self.on_connected(si, events)?;
         }
@@ -481,7 +511,9 @@ impl Session {
 
     fn check_size(&self, w: u16, h: u16) -> Result<(), ClientError> {
         if w as u64 * h as u64 > self.opts.max_framebuffer_pixels {
-            return Err(proto(format!("framebuffer {w}x{h} exceeds the configured limit")));
+            return Err(proto(format!(
+                "framebuffer {w}x{h} exceeds the configured limit"
+            )));
         }
         Ok(())
     }
@@ -509,7 +541,10 @@ impl Session {
                     self.finish_update(events);
                 }
             }
-            ServerMessage::SetColourMapEntries { first_colour, colours } => {
+            ServerMessage::SetColourMapEntries {
+                first_colour,
+                colours,
+            } => {
                 let end = first_colour as usize + colours.len();
                 if end > self.colour_map.len() {
                     self.colour_map.resize(end, 0);
@@ -521,7 +556,8 @@ impl Session {
             }
             ServerMessage::Bell => events.push(Event::Bell),
             ServerMessage::ServerCutText(t) => {
-                self.clipboard.note_remote(&crate::clipboard::from_latin1(&t));
+                self.clipboard
+                    .note_remote(&crate::clipboard::from_latin1(&t));
                 events.push(Event::ServerCutText(t));
             }
             ServerMessage::ExtendedClipboard(m) => {
@@ -538,16 +574,28 @@ impl Session {
         Ok(Some(used))
     }
 
-    fn step_rect(&mut self, buf: &[u8], events: &mut Vec<Event>) -> Result<Option<usize>, ClientError> {
+    fn step_rect(
+        &mut self,
+        buf: &[u8],
+        events: &mut Vec<Event>,
+    ) -> Result<Option<usize>, ClientError> {
         let (h, hl) = match RectHeader::decode(buf) {
             Ok(v) => v,
             Err(DecodeError::Incomplete { .. }) => return Ok(None),
             Err(e) => return Err(proto(e)),
         };
-        let r = Rect { x: h.x, y: h.y, width: h.width, height: h.height };
+        let r = Rect {
+            x: h.x,
+            y: h.y,
+            width: h.width,
+            height: h.height,
+        };
         let (fw, fh) = (self.fb.width(), self.fb.height());
         if !self.opts.encodings.contains(&h.encoding) {
-            return Err(proto(format!("server used encoding {:?}, which was not negotiated", h.encoding)));
+            return Err(proto(format!(
+                "server used encoding {:?}, which was not negotiated",
+                h.encoding
+            )));
         }
         let payload = match h.encoding {
             Encoding::Raw => h.raw_payload_len(&self.pf),
@@ -558,9 +606,13 @@ impl Session {
             },
             Encoding::Hextile => {
                 if !r.fits(fw, fh) {
-                    return Err(proto(format!("Hextile rect {r:?} outside {fw}x{fh} framebuffer")));
+                    return Err(proto(format!(
+                        "Hextile rect {r:?} outside {fw}x{fh} framebuffer"
+                    )));
                 }
-                match classic::hextile_len(&buf[hl..], &self.pf, h.width, h.height).map_err(proto)? {
+                match classic::hextile_len(&buf[hl..], &self.pf, h.width, h.height)
+                    .map_err(proto)?
+                {
                     Some(n) => n,
                     None => return Ok(None),
                 }
@@ -572,25 +624,35 @@ impl Session {
                 None => return Ok(None),
             },
             Encoding::Zrle => {
-                let Some(len) = buf.get(hl..hl + 4) else { return Ok(None) };
+                let Some(len) = buf.get(hl..hl + 4) else {
+                    return Ok(None);
+                };
                 let len = u32::from_be_bytes([len[0], len[1], len[2], len[3]]) as u64;
                 // Compressed data can't sensibly exceed raw size plus slack.
                 let cap = r.area() * 5 + 64 * 1024;
                 if len > cap {
-                    return Err(proto(format!("ZRLE payload of {len} bytes for {r:?} is implausibly large")));
+                    return Err(proto(format!(
+                        "ZRLE payload of {len} bytes for {r:?} is implausibly large"
+                    )));
                 }
                 4 + len as usize
             }
             Encoding::Tight => {
                 if !r.fits(fw, fh) {
-                    return Err(proto(format!("Tight rect {r:?} outside {fw}x{fh} framebuffer")));
+                    return Err(proto(format!(
+                        "Tight rect {r:?} outside {fw}x{fh} framebuffer"
+                    )));
                 }
                 match tight::payload_len(&buf[hl..], &self.pf, r.width, r.height).map_err(proto)? {
                     Some(n) => n,
                     None => return Ok(None),
                 }
             }
-            other => return Err(proto(format!("server used encoding {other:?}, which was not negotiated"))),
+            other => {
+                return Err(proto(format!(
+                    "server used encoding {other:?}, which was not negotiated"
+                )))
+            }
         };
         if buf.len() < hl + payload {
             return Ok(None);
@@ -603,7 +665,9 @@ impl Session {
         match h.encoding {
             Encoding::Raw => {
                 if !r.fits(fw, fh) {
-                    return Err(proto(format!("Raw rect {r:?} outside {fw}x{fh} framebuffer")));
+                    return Err(proto(format!(
+                        "Raw rect {r:?} outside {fw}x{fh} framebuffer"
+                    )));
                 }
                 self.fb.put_raw(r, data, &self.pf, &self.colour_map);
                 self.damage.push(r);
@@ -611,14 +675,18 @@ impl Session {
             }
             Encoding::Rre => {
                 if !r.fits(fw, fh) {
-                    return Err(proto(format!("RRE rect {r:?} outside {fw}x{fh} framebuffer")));
+                    return Err(proto(format!(
+                        "RRE rect {r:?} outside {fw}x{fh} framebuffer"
+                    )));
                 }
-                classic::decode_rre(r, data, &self.pf, &self.colour_map, &mut self.fb).map_err(proto)?;
+                classic::decode_rre(r, data, &self.pf, &self.colour_map, &mut self.fb)
+                    .map_err(proto)?;
                 self.damage.push(r);
                 self.painted = true;
             }
             Encoding::Hextile => {
-                classic::decode_hextile(r, data, &self.pf, &self.colour_map, &mut self.fb).map_err(proto)?;
+                classic::decode_hextile(r, data, &self.pf, &self.colour_map, &mut self.fb)
+                    .map_err(proto)?;
                 self.damage.push(r);
                 self.painted = true;
             }
@@ -627,7 +695,9 @@ impl Session {
                 let sy = u16::from_be_bytes([data[2], data[3]]);
                 let src = Rect { x: sx, y: sy, ..r };
                 if !r.fits(fw, fh) || !src.fits(fw, fh) {
-                    return Err(proto(format!("CopyRect {r:?} from ({sx},{sy}) outside {fw}x{fh} framebuffer")));
+                    return Err(proto(format!(
+                        "CopyRect {r:?} from ({sx},{sy}) outside {fw}x{fh} framebuffer"
+                    )));
                 }
                 self.fb.copy_rect(r, sx, sy);
                 self.damage.push(r);
@@ -635,14 +705,20 @@ impl Session {
             }
             Encoding::Zrle => {
                 if !r.fits(fw, fh) {
-                    return Err(proto(format!("ZRLE rect {r:?} outside {fw}x{fh} framebuffer")));
+                    return Err(proto(format!(
+                        "ZRLE rect {r:?} outside {fw}x{fh} framebuffer"
+                    )));
                 }
-                self.zrle.decode(r, &data[4..], &self.pf, &self.colour_map, &mut self.fb).map_err(proto)?;
+                self.zrle
+                    .decode(r, &data[4..], &self.pf, &self.colour_map, &mut self.fb)
+                    .map_err(proto)?;
                 self.damage.push(r);
                 self.painted = true;
             }
             Encoding::Tight => {
-                self.tight.decode(r, data, &self.pf, &self.colour_map, &mut self.fb).map_err(proto)?;
+                self.tight
+                    .decode(r, data, &self.pf, &self.colour_map, &mut self.fb)
+                    .map_err(proto)?;
                 self.damage.push(r);
                 self.painted = true;
             }
@@ -652,14 +728,25 @@ impl Session {
                 self.painted = false;
                 self.refresh_after_resize = true;
                 self.damage.clear();
-                self.damage.push(Rect { x: 0, y: 0, width: h.width, height: h.height });
-                events.push(Event::Resized { width: h.width, height: h.height });
+                self.damage.push(Rect {
+                    x: 0,
+                    y: 0,
+                    width: h.width,
+                    height: h.height,
+                });
+                events.push(Event::Resized {
+                    width: h.width,
+                    height: h.height,
+                });
             }
             Encoding::ExtendedDesktopSize => {
                 let screens = desktop::parse(data).map_err(proto)?;
                 let (reason, status) = (h.x, h.y);
                 if reason == desktop::REASON_THIS_CLIENT && status != desktop::STATUS_OK {
-                    events.push(Event::ResizeRefused { status, reason: desktop::status_text(status) });
+                    events.push(Event::ResizeRefused {
+                        status,
+                        reason: desktop::status_text(status),
+                    });
                 } else {
                     rfb_proto::validate_layout(h.width, h.height, &screens)
                         .map_err(|e| proto(format!("ExtendedDesktopSize: {e}")))?;
@@ -670,14 +757,30 @@ impl Session {
                         self.painted = false;
                         self.refresh_after_resize = true;
                         self.damage.clear();
-                        self.damage.push(Rect { x: 0, y: 0, width: h.width, height: h.height });
-                        events.push(Event::Resized { width: h.width, height: h.height });
+                        self.damage.push(Rect {
+                            x: 0,
+                            y: 0,
+                            width: h.width,
+                            height: h.height,
+                        });
+                        events.push(Event::Resized {
+                            width: h.width,
+                            height: h.height,
+                        });
                     }
                 }
             }
             Encoding::Cursor => {
-                let shape =
-                    cursor::decode(data, &self.pf, &self.colour_map, h.x, h.y, h.width, h.height).map_err(proto)?;
+                let shape = cursor::decode(
+                    data,
+                    &self.pf,
+                    &self.colour_map,
+                    h.x,
+                    h.y,
+                    h.width,
+                    h.height,
+                )
+                .map_err(proto)?;
                 self.cursor = Some(shape.clone());
                 events.push(Event::CursorShape(shape));
             }
@@ -691,7 +794,9 @@ impl Session {
     }
 
     fn finish_update(&mut self, events: &mut Vec<Event>) {
-        events.push(Event::Updated { damage: std::mem::take(&mut self.damage) });
+        events.push(Event::Updated {
+            damage: std::mem::take(&mut self.damage),
+        });
         if std::mem::take(&mut self.refresh_after_resize) && !self.painted {
             // The size changed but no pixels came with it, so the screen is
             // black; ask for everything once, even without continuous updates.
@@ -750,8 +855,12 @@ impl Session {
         let connected = self.is_connected();
         for m in self.clipboard.set_local(text, connected) {
             match m {
-                crate::clipboard::Outgoing::Extended(m) => ClientMessage::ExtendedClipboard(m).encode(&mut self.out),
-                crate::clipboard::Outgoing::Legacy(b) => ClientMessage::ClientCutText(b).encode(&mut self.out),
+                crate::clipboard::Outgoing::Extended(m) => {
+                    ClientMessage::ExtendedClipboard(m).encode(&mut self.out)
+                }
+                crate::clipboard::Outgoing::Legacy(b) => {
+                    ClientMessage::ClientCutText(b).encode(&mut self.out)
+                }
             }
         }
     }

@@ -103,8 +103,11 @@ impl QmpSocket {
         // to_string escapes Windows backslashes, so a temp path such as
         // C:\Users\...\frame.png survives the trip intact. Hand-rolled string
         // concatenation would produce invalid JSON here.
-        let payload = serde_json::to_string(&serde_json::Value::Object(message))
-            .map_err(|e| QmpError::BadJson { line: e.to_string() })?;
+        let payload = serde_json::to_string(&serde_json::Value::Object(message)).map_err(|e| {
+            QmpError::BadJson {
+                line: e.to_string(),
+            }
+        })?;
 
         self.writer
             .write_all(payload.as_bytes())
@@ -234,9 +237,8 @@ impl QmpClient {
         };
 
         let greeting = socket.read_line("the QMP greeting").await?;
-        let parsed: serde_json::Value = serde_json::from_str(greeting.trim()).map_err(|_| {
-            QmpError::BadGreeting(greeting.chars().take(200).collect())
-        })?;
+        let parsed: serde_json::Value = serde_json::from_str(greeting.trim())
+            .map_err(|_| QmpError::BadGreeting(greeting.chars().take(200).collect()))?;
         if parsed.get("QMP").is_none() {
             return Err(QmpError::BadGreeting(greeting.chars().take(200).collect()));
         }
@@ -313,7 +315,10 @@ mod tests {
                 Ok(pair) => pair,
                 Err(_) => return,
             };
-            socket.write_all(format!("{GREETING}\n").as_bytes()).await.unwrap();
+            socket
+                .write_all(format!("{GREETING}\n").as_bytes())
+                .await
+                .unwrap();
 
             let mut buf = vec![0u8; 8192];
             loop {
@@ -439,10 +444,7 @@ mod tests {
         });
 
         let err = QmpClient::connect(addr).await.unwrap_err();
-        assert!(
-            matches!(err, QmpError::BadGreeting(_)),
-            "got {err:?}"
-        );
+        assert!(matches!(err, QmpError::BadGreeting(_)), "got {err:?}");
     }
 
     #[test]

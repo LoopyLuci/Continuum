@@ -24,7 +24,9 @@ pub mod tight;
 pub mod zrle;
 
 pub use framebuffer::{Framebuffer, Rect};
-pub use session::{compress_level, jpeg_quality, ClientError, Event, Session, SessionOptions, TlsOptions};
+pub use session::{
+    compress_level, jpeg_quality, ClientError, Event, Session, SessionOptions, TlsOptions,
+};
 
 /// Re-exported so front ends can build TLS settings without a direct dependency.
 pub use rfb_proto;

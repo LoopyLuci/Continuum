@@ -4,7 +4,9 @@
 //! and appended fields are skipped. (Fuzz targets `client_message`,
 //! `server_message` and `video_rect` cover arbitrary bytes.)
 
-use rfb_proto::video::{self, tile_format, AuroraClientMessage, AuroraServerMessage, VideoRectHeader};
+use rfb_proto::video::{
+    self, tile_format, AuroraClientMessage, AuroraServerMessage, VideoRectHeader,
+};
 use rfb_proto::*;
 
 struct Rng(u64);
@@ -50,7 +52,10 @@ fn config(rng: &mut Rng) -> VideoConfig {
         let (w, h) = (1 + rng.below(8192) as u16, 1 + rng.below(8192) as u16);
         let (cols, rows) = (1 + rng.below(8) as usize, 1 + rng.below(8) as usize);
         let align = [1u16, 16, 64, 128][rng.below(4) as usize];
-        let (Some(cw), Some(rh)) = (VideoConfig::split(w, cols, align), VideoConfig::split(h, rows, align)) else {
+        let (Some(cw), Some(rh)) = (
+            VideoConfig::split(w, cols, align),
+            VideoConfig::split(h, rows, align),
+        ) else {
             continue;
         };
         return VideoConfig {
@@ -100,7 +105,9 @@ fn client_messages_round_trip() {
                 latency_us: rng.next() as u32,
                 decode_us: rng.next() as u32,
             },
-            3 => AuroraClientMessage::TimeProbe { client_time_us: rng.next() },
+            3 => AuroraClientMessage::TimeProbe {
+                client_time_us: rng.next(),
+            },
             4 => AuroraClientMessage::DecodePerf(DecodePerf {
                 max_tiles_in_flight: rng.next() as u16,
                 refresh_mhz: rng.next() as u32,
@@ -171,7 +178,10 @@ fn bad_grids_are_refused() {
         }
         let mut b = Vec::new();
         ServerMessage::Aurora(AuroraServerMessage::VideoConfig(c)).encode(&mut b);
-        assert!(matches!(ServerMessage::decode(&b, &limits), Err(DecodeError::Invalid(_))));
+        assert!(matches!(
+            ServerMessage::decode(&b, &limits),
+            Err(DecodeError::Invalid(_))
+        ));
     }
 }
 
@@ -185,13 +195,22 @@ fn appended_fields_and_unknown_subtypes_are_skipped() {
     b.extend_from_slice(&[9, 9, 9, 9]);
     b.extend_from_slice(&[4, 1, 0, 0, 0, 0]); // next message: KeyEvent, still there
     let (m, n) = ClientMessage::decode(&b, &limits).unwrap();
-    assert_eq!(m, ClientMessage::Aurora(AuroraClientMessage::TimeProbe { client_time_us: 42 }));
+    assert_eq!(
+        m,
+        ClientMessage::Aurora(AuroraClientMessage::TimeProbe { client_time_us: 42 })
+    );
     assert_eq!(n, 8 + 12);
     // Unknown subtypes keep their body and the stream stays in sync.
     let mut u = vec![65, 99, 0, 0, 0, 0, 0, 2, 0xaa, 0xbb];
     u.extend_from_slice(&[2, 0, 0, 0]);
     let (m, n) = ServerMessage::decode(&u, &limits).unwrap();
-    assert_eq!(m, ServerMessage::Aurora(AuroraServerMessage::Unknown { subtype: 99, body: vec![0xaa, 0xbb] }));
+    assert_eq!(
+        m,
+        ServerMessage::Aurora(AuroraServerMessage::Unknown {
+            subtype: 99,
+            body: vec![0xaa, 0xbb]
+        })
+    );
     assert_eq!(n, 10);
 }
 
@@ -200,7 +219,10 @@ fn over_limit_lengths_are_refused_before_allocating() {
     let limits = Limits::default();
     let mut b = vec![65, 1, 0, 0];
     b.extend_from_slice(&(limits.max_aurora_msg_len + 1).to_be_bytes());
-    assert!(matches!(ClientMessage::decode(&b, &limits), Err(DecodeError::Invalid(_))));
+    assert!(matches!(
+        ClientMessage::decode(&b, &limits),
+        Err(DecodeError::Invalid(_))
+    ));
     let mut h = Vec::new();
     VideoRectHeader {
         config_id: 1,
@@ -215,7 +237,10 @@ fn over_limit_lengths_are_refused_before_allocating() {
         length: limits.max_video_payload + 1,
     }
     .encode(&mut h);
-    assert!(matches!(VideoRectHeader::decode(&h, &limits), Err(DecodeError::Invalid(_))));
+    assert!(matches!(
+        VideoRectHeader::decode(&h, &limits),
+        Err(DecodeError::Invalid(_))
+    ));
 }
 
 #[test]
@@ -227,7 +252,11 @@ fn video_rects_round_trip() {
         let tiles_in_frame = 1 + rng.below(c.tile_count() as u64) as u16;
         let chroma = rng.below(2) as u8;
         let fmt = chroma
-            | if rng.below(2) == 0 { tile_format::DEPTH_10 } else { 0 }
+            | if rng.below(2) == 0 {
+                tile_format::DEPTH_10
+            } else {
+                0
+            }
             | if chroma == tile_format::CHROMA_444 && rng.below(2) == 0 {
                 tile_format::RGB | tile_format::LOSSLESS
             } else {
@@ -250,11 +279,22 @@ fn video_rects_round_trip() {
         video::encode_rect(&c, &h, &data, &mut b);
         let (rh, n) = RectHeader::decode(&b).unwrap();
         assert_eq!(rh.encoding, Encoding::AuroraVideo);
-        assert_eq!(c.tile_at(rh.x, rh.y, rh.width, rh.height), Some(usize::from(h.tile)));
+        assert_eq!(
+            c.tile_at(rh.x, rh.y, rh.width, rh.height),
+            Some(usize::from(h.tile))
+        );
         let (back, d, used) = VideoRectHeader::decode(&b[n..], &limits).unwrap();
-        assert_eq!(back, VideoRectHeader { length: data.len() as u32, ..h });
+        assert_eq!(
+            back,
+            VideoRectHeader {
+                length: data.len() as u32,
+                ..h
+            }
+        );
         assert_eq!((d, n + used), (&data[..], b.len()));
-        check_prefixes(&b[n..], |p| VideoRectHeader::decode(p, &limits).map(|(_, _, u)| u));
+        check_prefixes(&b[n..], |p| {
+            VideoRectHeader::decode(p, &limits).map(|(_, _, u)| u)
+        });
     }
 }
 
@@ -275,15 +315,31 @@ fn bad_tile_headers_are_refused() {
     };
     for h in [
         VideoRectHeader { seq: 1, ..base },
-        VideoRectHeader { tiles_in_frame: 0, ..base },
-        VideoRectHeader { tiles_in_frame: 65, seq: 0, ..base },
+        VideoRectHeader {
+            tiles_in_frame: 0,
+            ..base
+        },
+        VideoRectHeader {
+            tiles_in_frame: 65,
+            seq: 0,
+            ..base
+        },
         VideoRectHeader { tile: 64, ..base },
         VideoRectHeader { format: 2, ..base },
-        VideoRectHeader { format: tile_format::RGB, ..base },
+        VideoRectHeader {
+            format: tile_format::RGB,
+            ..base
+        },
     ] {
         let mut b = Vec::new();
         h.encode(&mut b);
-        assert!(matches!(VideoRectHeader::decode(&b, &limits), Err(DecodeError::Invalid(_))), "{h:?}");
+        assert!(
+            matches!(
+                VideoRectHeader::decode(&b, &limits),
+                Err(DecodeError::Invalid(_))
+            ),
+            "{h:?}"
+        );
     }
 }
 

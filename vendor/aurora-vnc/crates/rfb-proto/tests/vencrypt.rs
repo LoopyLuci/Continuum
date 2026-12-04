@@ -9,19 +9,30 @@ use rfb_proto::*;
 const CHALLENGE: [u8; 16] = *b"0123456789abcdef";
 
 fn server_init() -> ServerInit {
-    ServerInit { width: 640, height: 480, pixel_format: PixelFormat::RGBX8888_LE, name: b"aurora".to_vec() }
+    ServerInit {
+        width: 640,
+        height: 480,
+        pixel_format: PixelFormat::RGBX8888_LE,
+        name: b"aurora".to_vec(),
+    }
 }
 
 fn server_cfg(version: Version) -> ServerConfig {
     let mut cfg = ServerConfig::new(server_init());
     cfg.version = version;
-    cfg.vnc_auth = Some(VncAuthConfig { password: b"vncpass".to_vec(), challenge: CHALLENGE });
+    cfg.vnc_auth = Some(VncAuthConfig {
+        password: b"vncpass".to_vec(),
+        challenge: CHALLENGE,
+    });
     cfg.vencrypt.as_mut().unwrap().plain_auth = true;
     cfg
 }
 
 fn client_cfg(version: Version) -> ClientConfig {
-    ClientConfig { max_version: version, ..ClientConfig::encrypted() }
+    ClientConfig {
+        max_version: version,
+        ..ClientConfig::encrypted()
+    }
 }
 
 #[derive(Default, Debug)]
@@ -41,7 +52,11 @@ fn run(
     mut s: ServerHandshake,
     chunk: usize,
     verdict: impl Fn(&PlainCredentials) -> bool,
-) -> (Result<ClientHandshake, HandshakeError>, Result<ServerHandshake, HandshakeError>, Transcript) {
+) -> (
+    Result<ClientHandshake, HandshakeError>,
+    Result<ServerHandshake, HandshakeError>,
+    Transcript,
+) {
     let mut t = Transcript::default();
     let (mut to_c, mut to_s) = (Vec::new(), Vec::new());
     let (mut c_buf, mut s_buf) = (Vec::new(), Vec::new());
@@ -92,7 +107,12 @@ fn run(
                 Err(e) => s_err = Some(e),
             }
         }
-        if to_c.is_empty() && to_s.is_empty() && c_buf.is_empty() && s_buf.is_empty() && s_err.is_some() {
+        if to_c.is_empty()
+            && to_s.is_empty()
+            && c_buf.is_empty()
+            && s_buf.is_empty()
+            && s_err.is_some()
+        {
             // Server failed; deliver whatever it queued, then stop.
             let out = s.take_output();
             t.s2c.extend(&out);
@@ -139,9 +159,12 @@ fn x509plain_is_byte_exact_at_every_chunk_size() {
             let mut cfg = client_cfg(version);
             cfg.username = Some(b"user".to_vec());
             cfg.password = Some(b"secret".to_vec());
-            let (c, s, t) = run(ClientHandshake::new(cfg), ServerHandshake::new(server_cfg(version)), chunk, |cr| {
-                cr.matches(b"user", b"secret")
-            });
+            let (c, s, t) = run(
+                ClientHandshake::new(cfg),
+                ServerHandshake::new(server_cfg(version)),
+                chunk,
+                |cr| cr.matches(b"user", b"secret"),
+            );
             let (c, s) = (c.unwrap(), s.unwrap());
             let (mut c2s, mut s2c) = plain_prefix(version, 262);
             assert_eq!(t.c_plain, Some(c2s.len()), "{version:?} chunk {chunk}");
@@ -168,7 +191,12 @@ fn x509vnc_is_byte_exact_at_every_chunk_size() {
         for chunk in CHUNKS {
             let mut cfg = client_cfg(version);
             cfg.password = Some(b"vncpass".to_vec());
-            let (c, s, t) = run(ClientHandshake::new(cfg), ServerHandshake::new(server_cfg(version)), chunk, |_| false);
+            let (c, s, t) = run(
+                ClientHandshake::new(cfg),
+                ServerHandshake::new(server_cfg(version)),
+                chunk,
+                |_| false,
+            );
             let (c, s) = (c.unwrap(), s.unwrap());
             let (mut c2s, mut s2c) = plain_prefix(version, 261);
             assert_eq!(t.c_plain, Some(c2s.len()));
@@ -192,8 +220,12 @@ fn x509none_sends_security_result_even_on_3_7() {
         for chunk in CHUNKS {
             let mut scfg = server_cfg(version);
             scfg.vencrypt.as_mut().unwrap().subtypes = vec![VeNCryptSubtype::X509None];
-            let (c, _, t) =
-                run(ClientHandshake::new(client_cfg(version)), ServerHandshake::new(scfg), chunk, |_| false);
+            let (c, _, t) = run(
+                ClientHandshake::new(client_cfg(version)),
+                ServerHandshake::new(scfg),
+                chunk,
+                |_| false,
+            );
             c.unwrap();
             let mut s2c = version.wire().to_vec();
             s2c.extend([1, 19, 0, 2, 0, 1]);
@@ -211,8 +243,12 @@ fn server_picks_vencrypt_for_rfb_3_3() {
     for chunk in CHUNKS {
         let mut cfg = client_cfg(Version::V3_3);
         cfg.password = Some(b"vncpass".to_vec());
-        let (c, _, t) =
-            run(ClientHandshake::new(cfg), ServerHandshake::new(server_cfg(Version::V3_8)), chunk, |_| false);
+        let (c, _, t) = run(
+            ClientHandshake::new(cfg),
+            ServerHandshake::new(server_cfg(Version::V3_8)),
+            chunk,
+            |_| false,
+        );
         let c = c.unwrap();
         assert_eq!(c.version(), Some(Version::V3_3));
         assert_eq!(&t.s2c[12..16], &be(19));
@@ -226,10 +262,18 @@ fn wrong_plain_password_fails_with_reason() {
         let mut cfg = client_cfg(Version::V3_8);
         cfg.username = Some(b"user".to_vec());
         cfg.password = Some(b"wrong".to_vec());
-        let (c, s, _) = run(ClientHandshake::new(cfg), ServerHandshake::new(server_cfg(Version::V3_8)), chunk, |cr| {
-            cr.matches(b"user", b"secret")
-        });
-        assert_eq!(c.err(), Some(HandshakeError::AuthFailed(Some("authentication failed".into()))));
+        let (c, s, _) = run(
+            ClientHandshake::new(cfg),
+            ServerHandshake::new(server_cfg(Version::V3_8)),
+            chunk,
+            |cr| cr.matches(b"user", b"secret"),
+        );
+        assert_eq!(
+            c.err(),
+            Some(HandshakeError::AuthFailed(Some(
+                "authentication failed".into()
+            )))
+        );
         assert_eq!(s.err(), Some(HandshakeError::AuthFailed(None)));
     }
 }
@@ -238,7 +282,12 @@ fn wrong_plain_password_fails_with_reason() {
 fn wrong_vnc_password_inside_tls_fails() {
     let mut cfg = client_cfg(Version::V3_7);
     cfg.password = Some(b"nope".to_vec());
-    let (c, s, _) = run(ClientHandshake::new(cfg), ServerHandshake::new(server_cfg(Version::V3_7)), 4096, |_| false);
+    let (c, s, _) = run(
+        ClientHandshake::new(cfg),
+        ServerHandshake::new(server_cfg(Version::V3_7)),
+        4096,
+        |_| false,
+    );
     assert_eq!(c.err(), Some(HandshakeError::AuthFailed(None)));
     assert_eq!(s.err(), Some(HandshakeError::AuthFailed(None)));
 }
@@ -248,8 +297,18 @@ fn no_common_subtype_is_reported() {
     // The server only offers Plain; the client has no username.
     let mut scfg = server_cfg(Version::V3_8);
     scfg.vencrypt.as_mut().unwrap().subtypes = vec![VeNCryptSubtype::X509Plain];
-    let (c, _, _) = run(ClientHandshake::new(client_cfg(Version::V3_8)), ServerHandshake::new(scfg), 1, |_| true);
-    assert_eq!(c.err(), Some(HandshakeError::NoCommonSubtype { offered: vec![VeNCryptSubtype::X509Plain] }));
+    let (c, _, _) = run(
+        ClientHandshake::new(client_cfg(Version::V3_8)),
+        ServerHandshake::new(scfg),
+        1,
+        |_| true,
+    );
+    assert_eq!(
+        c.err(),
+        Some(HandshakeError::NoCommonSubtype {
+            offered: vec![VeNCryptSubtype::X509Plain]
+        })
+    );
 }
 
 /// Feeds a hand-built server transcript to a fresh client.
@@ -267,7 +326,10 @@ fn client_after(server_bytes: &[u8]) -> (ClientHandshake, Result<usize, Handshak
 #[test]
 fn client_refuses_old_vencrypt_version() {
     let (_, r) = client_after(&[0, 1]);
-    assert_eq!(r, Err(HandshakeError::VeNCryptVersion { major: 0, minor: 1 }));
+    assert_eq!(
+        r,
+        Err(HandshakeError::VeNCryptVersion { major: 0, minor: 1 })
+    );
 }
 
 #[test]
@@ -287,7 +349,10 @@ fn client_reports_server_version_rejection() {
 #[test]
 fn client_rejects_oversized_subtype_list_before_reading_it() {
     let (_, r) = client_after(&[0, 2, 0, 200]);
-    assert!(matches!(r, Err(HandshakeError::Decode(DecodeError::Invalid(_)))));
+    assert!(matches!(
+        r,
+        Err(HandshakeError::Decode(DecodeError::Invalid(_)))
+    ));
 }
 
 #[test]
@@ -321,7 +386,9 @@ fn client_consumes_nothing_while_waiting_for_tls() {
     assert_eq!(c.needs_tls(), None);
     assert_eq!(
         c.tls_established(),
-        Err(HandshakeError::InvalidState("tls_established called when TLS was not requested"))
+        Err(HandshakeError::InvalidState(
+            "tls_established called when TLS was not requested"
+        ))
     );
 }
 
@@ -341,7 +408,10 @@ fn server_refuses_unsupported_vencrypt_version() {
     s.receive(b"RFB 003.008\n").unwrap();
     s.receive(&[19]).unwrap();
     s.take_output();
-    assert_eq!(s.receive(&[0, 1]), Err(HandshakeError::VeNCryptVersion { major: 0, minor: 1 }));
+    assert_eq!(
+        s.receive(&[0, 1]),
+        Err(HandshakeError::VeNCryptVersion { major: 0, minor: 1 })
+    );
     assert_eq!(s.take_output(), vec![0xff]);
 }
 
@@ -350,7 +420,12 @@ fn server_refuses_subtype_it_did_not_offer() {
     for code in [256u32, 260, 257, 2, 0xdead_beef] {
         let mut s = server_at_subtype_choice();
         let r = s.receive(&be(code));
-        assert_eq!(r, Err(HandshakeError::UnexpectedSubtype(VeNCryptSubtype::from_code(code))));
+        assert_eq!(
+            r,
+            Err(HandshakeError::UnexpectedSubtype(
+                VeNCryptSubtype::from_code(code)
+            ))
+        );
         assert_eq!(s.take_output(), vec![0], "TLS ack must be 'refused'");
         assert_eq!(s.needs_tls(), None);
     }
@@ -365,7 +440,10 @@ fn server_never_starts_inner_auth_before_tls() {
     assert_eq!(s.take_output(), vec![1]);
     assert_eq!(s.needs_tls(), Some(VeNCryptSubtype::X509Vnc));
     assert_eq!(s.receive(&input[4..]), Ok(0));
-    assert!(s.take_output().is_empty(), "no challenge may leave before TLS is up");
+    assert!(
+        s.take_output().is_empty(),
+        "no challenge may leave before TLS is up"
+    );
     s.tls_established().unwrap();
     assert_eq!(s.take_output(), CHALLENGE.to_vec());
 }
@@ -377,14 +455,20 @@ fn server_rejects_oversized_plain_credentials() {
     s.tls_established().unwrap();
     let mut input = be(5).to_vec();
     input.extend(be(1_000_000));
-    assert!(matches!(s.receive(&input), Err(HandshakeError::Decode(DecodeError::Invalid(_)))));
+    assert!(matches!(
+        s.receive(&input),
+        Err(HandshakeError::Decode(DecodeError::Invalid(_)))
+    ));
     assert!(s.plain_credentials().is_none());
 }
 
 #[test]
 fn resolve_plain_needs_pending_credentials() {
     let mut s = server_at_subtype_choice();
-    assert!(matches!(s.resolve_plain(true), Err(HandshakeError::InvalidState(_))));
+    assert!(matches!(
+        s.resolve_plain(true),
+        Err(HandshakeError::InvalidState(_))
+    ));
 }
 
 #[test]
@@ -392,24 +476,46 @@ fn anonymous_tls_is_off_by_default_on_both_sides() {
     // Server: anonymous subtypes configured but not allowed, so VeNCrypt has
     // nothing to offer and the connection is refused.
     let mut scfg = server_cfg(Version::V3_8);
-    scfg.vencrypt.as_mut().unwrap().subtypes = vec![VeNCryptSubtype::TlsVnc, VeNCryptSubtype::TlsNone];
-    let (c, _, _) =
-        run(ClientHandshake::new(client_cfg(Version::V3_8)), ServerHandshake::new(scfg.clone()), 4096, |_| false);
-    assert_eq!(c.err(), Some(HandshakeError::Refused("no security type configured".into())));
+    scfg.vencrypt.as_mut().unwrap().subtypes =
+        vec![VeNCryptSubtype::TlsVnc, VeNCryptSubtype::TlsNone];
+    let (c, _, _) = run(
+        ClientHandshake::new(client_cfg(Version::V3_8)),
+        ServerHandshake::new(scfg.clone()),
+        4096,
+        |_| false,
+    );
+    assert_eq!(
+        c.err(),
+        Some(HandshakeError::Refused(
+            "no security type configured".into()
+        ))
+    );
 
     // Client: server offers anonymous only, client does not allow it.
     scfg.vencrypt.as_mut().unwrap().allow_anonymous_tls = true;
     let mut ccfg = client_cfg(Version::V3_8);
     ccfg.vencrypt_subtypes.push(VeNCryptSubtype::TlsNone);
-    let (c, _, _) = run(ClientHandshake::new(ccfg.clone()), ServerHandshake::new(scfg.clone()), 4096, |_| false);
+    let (c, _, _) = run(
+        ClientHandshake::new(ccfg.clone()),
+        ServerHandshake::new(scfg.clone()),
+        4096,
+        |_| false,
+    );
     assert_eq!(
         c.err(),
-        Some(HandshakeError::NoCommonSubtype { offered: vec![VeNCryptSubtype::TlsVnc, VeNCryptSubtype::TlsNone] })
+        Some(HandshakeError::NoCommonSubtype {
+            offered: vec![VeNCryptSubtype::TlsVnc, VeNCryptSubtype::TlsNone]
+        })
     );
 
     // Both opt in: works, and the caller is told it is anonymous.
     ccfg.allow_anonymous_tls = true;
-    let (c, _, _) = run(ClientHandshake::new(ccfg), ServerHandshake::new(scfg), 4096, |_| false);
+    let (c, _, _) = run(
+        ClientHandshake::new(ccfg),
+        ServerHandshake::new(scfg),
+        4096,
+        |_| false,
+    );
     let c = c.unwrap();
     assert_eq!(c.vencrypt_subtype(), Some(VeNCryptSubtype::TlsNone));
     assert!(VeNCryptSubtype::TlsNone.is_anonymous());
@@ -419,14 +525,27 @@ fn anonymous_tls_is_off_by_default_on_both_sides() {
 fn secure_server_defaults_offer_nothing_without_credentials() {
     let s = ServerConfig::new(server_init());
     assert_eq!(s.security, vec![SecurityType::VeNCrypt]);
-    let (c, _, _) = run(ClientHandshake::new(ClientConfig::encrypted()), ServerHandshake::new(s), 4096, |_| false);
-    assert_eq!(c.err(), Some(HandshakeError::Refused("no security type configured".into())));
+    let (c, _, _) = run(
+        ClientHandshake::new(ClientConfig::encrypted()),
+        ServerHandshake::new(s),
+        4096,
+        |_| false,
+    );
+    assert_eq!(
+        c.err(),
+        Some(HandshakeError::Refused(
+            "no security type configured".into()
+        ))
+    );
 }
 
 #[test]
 fn secure_server_defaults_offer_x509_vnc_first() {
     let mut s = ServerConfig::new(server_init());
-    s.vnc_auth = Some(VncAuthConfig { password: b"pw".to_vec(), challenge: CHALLENGE });
+    s.vnc_auth = Some(VncAuthConfig {
+        password: b"pw".to_vec(),
+        challenge: CHALLENGE,
+    });
     let mut h = ServerHandshake::new(s);
     h.receive(b"RFB 003.008\n").unwrap();
     h.receive(&[19]).unwrap();
@@ -435,15 +554,24 @@ fn secure_server_defaults_offer_x509_vnc_first() {
     let mut expected = b"RFB 003.008\n".to_vec();
     expected.extend([1, 19, 0, 2, 0, 1]);
     expected.extend(be(261));
-    assert_eq!(out, expected, "Plain is not offered until the embedder can verify it");
+    assert_eq!(
+        out, expected,
+        "Plain is not offered until the embedder can verify it"
+    );
 }
 
 #[test]
 fn plain_credentials_are_redacted() {
-    let c = PlainCredentials { username: b"alice".to_vec(), password: b"hunter2".to_vec() };
+    let c = PlainCredentials {
+        username: b"alice".to_vec(),
+        password: b"hunter2".to_vec(),
+    };
     let d = format!("{c:?}");
     assert!(d.contains("alice") && !d.contains("hunter2"));
-    let cfg = ClientConfig { password: Some(b"hunter2".to_vec()), ..ClientConfig::encrypted() };
+    let cfg = ClientConfig {
+        password: Some(b"hunter2".to_vec()),
+        ..ClientConfig::encrypted()
+    };
     assert!(!format!("{cfg:?}").contains("hunter2"));
 }
 

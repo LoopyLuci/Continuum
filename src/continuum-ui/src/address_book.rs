@@ -29,7 +29,9 @@ pub struct AddressBook {
 
 impl AddressBook {
     pub fn new() -> Self {
-        Self { entries: Vec::new() }
+        Self {
+            entries: Vec::new(),
+        }
     }
 
     /// Add a new entry
@@ -63,7 +65,10 @@ impl AddressBook {
 
     /// Get online entries
     pub fn online(&self) -> Vec<&AddressBookEntry> {
-        self.entries.iter().filter(|e| e.status == ConnectionStatus::Online).collect()
+        self.entries
+            .iter()
+            .filter(|e| e.status == ConnectionStatus::Online)
+            .collect()
     }
 }
 

@@ -64,6 +64,10 @@ jobs:
     needs: check
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux capture and input libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes libxdo-dev libxcb1-dev libxcb-shm0-dev libxcb-randr0-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --doc -- --skip continuum_ai
