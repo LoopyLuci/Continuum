@@ -104,7 +104,7 @@ pub fn capture_screen_frame() -> ContinuumResult<DynamicImage> {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn capture_scrap(monitor_id: u32) -> ContinuumResult<DynamicImage> {
+fn capture_scrap(_monitor_id: u32) -> ContinuumResult<DynamicImage> {
     let display = scrap::Display::primary().map_err(|e| {
         ContinuumError::CaptureFailed(format!("scrap primary display failed: {}", e))
     })?;
