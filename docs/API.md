@@ -1,3 +1,8 @@
+> **Historical API draft:** this document contains proposed interfaces and
+> examples that may not match the current crates. It is not a generated or
+> supported API reference. Check the source and tests; see
+> [the documentation index](README.md) and [API stability policy](API_STABILITY.md).
+
 # Continuum API Reference
 
 ## Core Types

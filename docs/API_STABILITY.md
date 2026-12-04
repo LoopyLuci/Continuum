@@ -1,31 +1,15 @@
-# API Stability Policy
+# API and protocol stability
 
-## Semantic Versioning
+Continuum is pre-release software. The workspace version is currently `0.2.0`;
+the repository does not yet publish a supported-version or compatibility
+guarantee.
 
-This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
-- **MAJOR**: Breaking API changes
-- **MINOR**: New features, backward-compatible
-- **PATCH**: Bug fixes, backward-compatible
+- Public Rust APIs may change between commits.
+- Configuration files may change without migration support.
+- The QUIC wire protocol uses an ALPN and version field, but that does not
+  promise backward compatibility.
+- Vendored crate APIs follow the local repository's integration needs and are
+  not a separate Continuum compatibility promise.
 
-## Stability Guarantees
-
-- **Public APIs**: Stable across MINOR versions, may break in MAJOR
-- **Internal APIs**: May change without notice
-- **Configuration files**: Versioned, backward-compatible for at least 2 major releases
-- **Network protocol**: Versioned, backward-compatible for at least 2 major releases
-
-## Deprecation Policy
-
-When deprecating APIs:
-1. Mark with `#[deprecated(note = "...")]`
-2. Provide migration path in documentation
-3. Remove only in next MAJOR version
-4. Announce in CHANGELOG.md
-
-## Feature Flags
-
-Optional features must:
-- Have a clear purpose
-- Document dependencies and trade-offs
-- Maintain default-feature parity
-- Not break core functionality when disabled
+Update this policy only when the project adopts and tests a concrete release
+and deprecation policy.
