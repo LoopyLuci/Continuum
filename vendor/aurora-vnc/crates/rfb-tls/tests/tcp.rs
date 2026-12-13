@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use rfb_proto::*;
 use rfb_tls::rustls::ProtocolVersion;
-use rfb_tls::{accept, client_config, connect, server_config, ClientTls, SelfSigned, ServerVerification};
+use rfb_tls::{
+    accept, client_config, connect, server_config, ClientTls, SelfSigned, ServerVerification,
+};
 
 fn listener() -> (TcpListener, String) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -22,7 +24,12 @@ fn timeouts(s: &TcpStream) {
 }
 
 fn server_init() -> ServerInit {
-    ServerInit { width: 64, height: 48, pixel_format: PixelFormat::RGBX8888_LE, name: b"tcp-test".to_vec() }
+    ServerInit {
+        width: 64,
+        height: 48,
+        pixel_format: PixelFormat::RGBX8888_LE,
+        name: b"tcp-test".to_vec(),
+    }
 }
 
 #[test]
@@ -35,8 +42,14 @@ fn vencrypt_plain_over_tcp_then_messages_flow() {
         timeouts(&sock);
         let mut cfg = ServerConfig::new(server_init());
         cfg.vencrypt.as_mut().unwrap().plain_auth = true;
-        let mut a = accept(sock, ServerHandshake::new(cfg), Some(scfg), |c| c.matches(b"bob", b"pa55word")).unwrap();
-        assert_eq!(a.stream.tls_info().unwrap().protocol, ProtocolVersion::TLSv1_3);
+        let mut a = accept(sock, ServerHandshake::new(cfg), Some(scfg), |c| {
+            c.matches(b"bob", b"pa55word")
+        })
+        .unwrap();
+        assert_eq!(
+            a.stream.tls_info().unwrap().protocol,
+            ProtocolVersion::TLSv1_3
+        );
         // Read one client message (FramebufferUpdateRequest) through TLS.
         let mut buf = a.leftover.clone();
         let mut chunk = [0u8; 64];
@@ -66,8 +79,17 @@ fn vencrypt_plain_over_tcp_then_messages_flow() {
     let mut c = connect(sock, ClientHandshake::new(ccfg), Some(&tls)).unwrap();
     assert!(c.stream.is_tls());
     assert_eq!(c.handshake.server_init(), Some(&server_init()));
-    assert_eq!(c.stream.tls_info().unwrap().peer_certificate_sha256, Some(cert.sha256));
-    let req = ClientMessage::FramebufferUpdateRequest { incremental: false, x: 0, y: 0, width: 64, height: 48 };
+    assert_eq!(
+        c.stream.tls_info().unwrap().peer_certificate_sha256,
+        Some(cert.sha256)
+    );
+    let req = ClientMessage::FramebufferUpdateRequest {
+        incremental: false,
+        x: 0,
+        y: 0,
+        width: 64,
+        height: 48,
+    };
     let mut out = Vec::new();
     req.encode(&mut out);
     c.stream.write_all(&out).unwrap();
@@ -105,17 +127,26 @@ fn bad_plain_login_over_tcp_reports_auth_failure_to_both_sides() {
         timeouts(&sock);
         let mut cfg = ServerConfig::new(server_init());
         cfg.vencrypt.as_mut().unwrap().plain_auth = true;
-        accept(sock, ServerHandshake::new(cfg), Some(scfg), |_| false).err().unwrap().to_string()
+        accept(sock, ServerHandshake::new(cfg), Some(scfg), |_| false)
+            .err()
+            .unwrap()
+            .to_string()
     });
     let sock = TcpStream::connect(&addr).unwrap();
     timeouts(&sock);
-    let ccfg =
-        ClientConfig { username: Some(b"bob".to_vec()), password: Some(b"nope".to_vec()), ..ClientConfig::encrypted() };
+    let ccfg = ClientConfig {
+        username: Some(b"bob".to_vec()),
+        password: Some(b"nope".to_vec()),
+        ..ClientConfig::encrypted()
+    };
     let tls = ClientTls {
         config: client_config(ServerVerification::PinnedSha256(cert.sha256)).unwrap(),
         server_name: "localhost".into(),
     };
-    let err = connect(sock, ClientHandshake::new(ccfg), Some(&tls)).err().unwrap().to_string();
+    let err = connect(sock, ClientHandshake::new(ccfg), Some(&tls))
+        .err()
+        .unwrap()
+        .to_string();
     assert!(err.contains("authentication failed"), "{err}");
     assert!(server.join().unwrap().contains("authentication failed"));
 }
@@ -130,8 +161,15 @@ fn self_signed_cert_persists_across_runs() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(dir.join("key.pem")).unwrap().permissions().mode();
-        assert_eq!(mode & 0o077, 0, "private key must not be group/world readable");
+        let mode = std::fs::metadata(dir.join("key.pem"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o077,
+            0,
+            "private key must not be group/world readable"
+        );
     }
     assert!(!format!("{first:?}").contains("PRIVATE KEY"));
     let fp = rfb_tls::format_fingerprint(&first.sha256);

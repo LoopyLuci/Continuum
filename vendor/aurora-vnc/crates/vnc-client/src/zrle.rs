@@ -32,7 +32,11 @@ pub struct ZrleDecoder {
 
 impl Default for ZrleDecoder {
     fn default() -> Self {
-        ZrleDecoder { z: Decompress::new(true), scratch: Vec::new(), tile: Vec::with_capacity(64 * 64) }
+        ZrleDecoder {
+            z: Decompress::new(true),
+            scratch: Vec::new(),
+            tile: Vec::with_capacity(64 * 64),
+        }
     }
 }
 
@@ -51,8 +55,9 @@ impl CPixel {
     fn of(pf: &PixelFormat) -> Self {
         if pf.true_colour && pf.bits_per_pixel == 32 && pf.depth <= 24 {
             let mask = |max: u16, shift: u8| (max as u64) << shift;
-            let all =
-                mask(pf.red_max, pf.red_shift) | mask(pf.green_max, pf.green_shift) | mask(pf.blue_max, pf.blue_shift);
+            let all = mask(pf.red_max, pf.red_shift)
+                | mask(pf.green_max, pf.green_shift)
+                | mask(pf.blue_max, pf.blue_shift);
             if all <= 0x00ff_ffff {
                 return CPixel::Ls3;
             }
@@ -74,7 +79,12 @@ impl CPixel {
 /// Inflates all of `input` (one rectangle's share of a connection-long zlib
 /// stream, sync-flushed by the server) into `out`, refusing to produce more
 /// than `limit` bytes.
-pub(crate) fn inflate(z: &mut Decompress, mut input: &[u8], out: &mut Vec<u8>, limit: usize) -> Result<(), ZrleError> {
+pub(crate) fn inflate(
+    z: &mut Decompress,
+    mut input: &[u8],
+    out: &mut Vec<u8>,
+    limit: usize,
+) -> Result<(), ZrleError> {
     out.clear();
     let zerr = |e: flate2::DecompressError| ZrleError(format!("zlib: {e}"));
     while !input.is_empty() {
@@ -84,7 +94,9 @@ pub(crate) fn inflate(z: &mut Decompress, mut input: &[u8], out: &mut Vec<u8>, l
         out.reserve((limit - out.len()).clamp(1, 256 * 1024));
         let before_in = z.total_in();
         let before_out = out.len();
-        let status = z.decompress_vec(input, out, FlushDecompress::Sync).map_err(zerr)?;
+        let status = z
+            .decompress_vec(input, out, FlushDecompress::Sync)
+            .map_err(zerr)?;
         let used = (z.total_in() - before_in) as usize;
         input = &input[used..];
         if matches!(status, Status::StreamEnd) && !input.is_empty() {
@@ -103,7 +115,8 @@ pub(crate) fn inflate(z: &mut Decompress, mut input: &[u8], out: &mut Vec<u8>, l
             break;
         }
         out.reserve((limit - before).min(64 * 1024));
-        z.decompress_vec(&[], out, FlushDecompress::Sync).map_err(zerr)?;
+        z.decompress_vec(&[], out, FlushDecompress::Sync)
+            .map_err(zerr)?;
         if out.len() == before {
             break;
         }
@@ -122,7 +135,9 @@ struct Reader<'a> {
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], ZrleError> {
         let end = self.pos.checked_add(n).filter(|&e| e <= self.b.len());
-        let Some(end) = end else { return err("tile data truncated") };
+        let Some(end) = end else {
+            return err("tile data truncated");
+        };
         let s = &self.b[self.pos..end];
         self.pos = end;
         Ok(s)
@@ -152,7 +167,8 @@ impl ZrleDecoder {
     /// Upper bound on decompressed bytes for a rect, so a small compressed
     /// payload cannot balloon (worst case is plain RLE of single pixels).
     fn max_inflated(r: Rect, cp: usize) -> usize {
-        let tiles = (r.width as usize).div_ceil(TILE as usize) * (r.height as usize).div_ceil(TILE as usize);
+        let tiles = (r.width as usize).div_ceil(TILE as usize)
+            * (r.height as usize).div_ceil(TILE as usize);
         r.area() as usize * (cp + 1) + tiles * (1 + 127 * cp) + 64
     }
 
@@ -167,7 +183,12 @@ impl ZrleDecoder {
         fb: &mut Framebuffer,
     ) -> Result<(), ZrleError> {
         let cp = CPixel::of(pf);
-        inflate(&mut self.z, compressed, &mut self.scratch, Self::max_inflated(r, cp.len()))?;
+        inflate(
+            &mut self.z,
+            compressed,
+            &mut self.scratch,
+            Self::max_inflated(r, cp.len()),
+        )?;
         let data = std::mem::take(&mut self.scratch);
         let res = self.decode_tiles(r, &data, cp, pf, colour_map, fb);
         self.scratch = data;
@@ -209,7 +230,12 @@ impl ZrleDecoder {
             let mut tx = 0;
             while tx < r.width {
                 let tw = TILE.min(r.width - tx);
-                let tr = Rect { x: r.x + tx, y: r.y + ty, width: tw, height: th };
+                let tr = Rect {
+                    x: r.x + tx,
+                    y: r.y + ty,
+                    width: tw,
+                    height: th,
+                };
                 let n = tw as usize * th as usize;
                 let sub = rd.u8()?;
                 match sub {
@@ -237,7 +263,8 @@ impl ZrleDecoder {
                             let row = rd.take(row_bytes)?;
                             for x in 0..tw as usize {
                                 let bit = x * bits;
-                                let idx = (row[bit / 8] >> (8 - bits - bit % 8)) & ((1 << bits) - 1);
+                                let idx =
+                                    (row[bit / 8] >> (8 - bits - bit % 8)) & ((1 << bits) - 1);
                                 if idx >= sub {
                                     return err("palette index out of range");
                                 }
@@ -268,7 +295,11 @@ impl ZrleDecoder {
                             if idx >= size {
                                 return err("palette index out of range");
                             }
-                            let len = if b & 0x80 != 0 { rd.run_len(n - self.tile.len())? } else { 1 };
+                            let len = if b & 0x80 != 0 {
+                                rd.run_len(n - self.tile.len())?
+                            } else {
+                                1
+                            };
                             self.tile.extend(std::iter::repeat_n(pal[idx], len));
                         }
                         fb.put_rgb(tr, &self.tile);
@@ -280,7 +311,10 @@ impl ZrleDecoder {
             ty += th;
         }
         if rd.pos != data.len() {
-            return err(format!("{} unused bytes after the last tile", data.len() - rd.pos));
+            return err(format!(
+                "{} unused bytes after the last tile",
+                data.len() - rd.pos
+            ));
         }
         Ok(())
     }
@@ -300,10 +334,14 @@ mod tests {
         }
         fn rect(&mut self, raw: &[u8]) -> Vec<u8> {
             let mut out = Vec::with_capacity(raw.len() + 64);
-            self.0.compress_vec(raw, &mut out, FlushCompress::Sync).unwrap();
+            self.0
+                .compress_vec(raw, &mut out, FlushCompress::Sync)
+                .unwrap();
             while out.len() == out.capacity() {
                 out.reserve(1024);
-                self.0.compress_vec(&[], &mut out, FlushCompress::Sync).unwrap();
+                self.0
+                    .compress_vec(&[], &mut out, FlushCompress::Sync)
+                    .unwrap();
             }
             out
         }
@@ -315,14 +353,24 @@ mod tests {
         [rgb as u8, (rgb >> 8) as u8, (rgb >> 16) as u8]
     }
 
-    fn decode(d: &mut ZrleDecoder, r: Rect, z: &[u8], fb: &mut Framebuffer) -> Result<(), ZrleError> {
+    fn decode(
+        d: &mut ZrleDecoder,
+        r: Rect,
+        z: &[u8],
+        fb: &mut Framebuffer,
+    ) -> Result<(), ZrleError> {
         d.decode(r, z, &PF, &[], fb)
     }
 
     #[test]
     fn all_subencodings_across_tiles_with_shared_stream() {
         // 70x2 = two tiles (64 wide + 6 wide) per rect.
-        let r = Rect { x: 0, y: 0, width: 70, height: 2 };
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 70,
+            height: 2,
+        };
         let mut fb = Framebuffer::new(70, 2);
         let mut d = ZrleDecoder::default();
         let mut enc = Enc::new();
@@ -353,7 +401,10 @@ mod tests {
         assert_eq!(fb.pixel(63, 0), 0xaa0000);
         assert_eq!(fb.pixel(35, 1), 0xaa0000);
         assert_eq!(fb.pixel(36, 1), 0x00bb00);
-        assert_eq!((fb.pixel(64, 0), fb.pixel(65, 0), fb.pixel(66, 0)), (2, 1, 2));
+        assert_eq!(
+            (fb.pixel(64, 0), fb.pixel(65, 0), fb.pixel(66, 0)),
+            (2, 1, 2)
+        );
         assert_eq!((fb.pixel(64, 1), fb.pixel(65, 1)), (1, 2));
 
         // Rect 3: palette RLE in both tiles.
@@ -378,15 +429,20 @@ mod tests {
 
     #[test]
     fn hostile_inputs_fail_cleanly() {
-        let r = Rect { x: 0, y: 0, width: 4, height: 4 };
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 4,
+        };
         let mut fb = Framebuffer::new(4, 4);
         let cases: Vec<Vec<u8>> = vec![
             vec![17],                                                   // unused subencoding
             vec![129],                                                  // unused subencoding
             vec![0, 1, 2],                                              // truncated raw
             vec![128, 1, 2, 3, 255, 255, 255],                          // run past the tile
-            vec![130, 1, 1, 1, 2, 2, 2, 0x05],                          // palette index out of range
-            vec![1, 0, 0, 0, 9],                                        // trailing garbage
+            vec![130, 1, 1, 1, 2, 2, 2, 0x05], // palette index out of range
+            vec![1, 0, 0, 0, 9],               // trailing garbage
             vec![3, 0, 0, 0, 1, 1, 1, 2, 2, 2, 0xff, 0xff, 0xff, 0xff], // index 3 with palette of 3
         ];
         for c in cases {
@@ -400,7 +456,12 @@ mod tests {
 
     #[test]
     fn zip_bomb_is_refused() {
-        let r = Rect { x: 0, y: 0, width: 1, height: 1 };
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
         let mut fb = Framebuffer::new(1, 1);
         let z = Enc::new().rect(&vec![0u8; 10 * 1024 * 1024]);
         assert!(z.len() < 64 * 1024);
@@ -410,9 +471,18 @@ mod tests {
     #[test]
     fn cpixel_layouts() {
         assert!(matches!(CPixel::of(&PF), CPixel::Ls3));
-        let ms = PixelFormat { red_shift: 24, green_shift: 16, blue_shift: 8, ..PF };
+        let ms = PixelFormat {
+            red_shift: 24,
+            green_shift: 16,
+            blue_shift: 8,
+            ..PF
+        };
         assert!(matches!(CPixel::of(&ms), CPixel::Ms3));
-        let p16 = PixelFormat { bits_per_pixel: 16, depth: 16, ..PF };
+        let p16 = PixelFormat {
+            bits_per_pixel: 16,
+            depth: 16,
+            ..PF
+        };
         assert!(matches!(CPixel::of(&p16), CPixel::Full(2)));
     }
 

@@ -1,7 +1,7 @@
 pub mod chaos;
-pub mod fuzz;
 pub mod compat;
+pub mod fuzz;
 
-pub use chaos::{ChaosEngine, NetworkConditions, CpuLoad};
-pub use fuzz::{FuzzHarness, FuzzResult};
+pub use chaos::{ChaosEngine, CpuLoad, NetworkConditions};
 pub use compat::{CompatibilityMatrix, VersionCompatibility};
+pub use fuzz::{FuzzHarness, FuzzResult};

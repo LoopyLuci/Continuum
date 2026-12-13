@@ -134,10 +134,10 @@ fn test_permissions_view_only() {
 }
 
 #[test]
-fn test_permissions_default_all_true() {
+fn test_permissions_default_disables_direct_file_transfer() {
     use continuum_transport::types::Permissions;
     let perms = Permissions::default();
     assert!(perms.can_control);
     assert!(perms.can_clipboard);
-    assert!(perms.can_file_transfer);
+    assert!(!perms.can_file_transfer);
 }

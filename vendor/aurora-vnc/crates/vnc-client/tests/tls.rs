@@ -46,9 +46,16 @@ impl Server {
             pixel_format: PixelFormat::RGBX8888_LE,
             name: b"tls-desk".to_vec(),
         });
-        cfg.vnc_auth = Some(VncAuthConfig { password: VNC_PASSWORD.to_vec(), challenge: *b"0123456789abcdef" });
+        cfg.vnc_auth = Some(VncAuthConfig {
+            password: VNC_PASSWORD.to_vec(),
+            challenge: *b"0123456789abcdef",
+        });
         cfg.vencrypt.as_mut().unwrap().subtypes = vec![VeNCryptSubtype::X509Vnc];
-        Server { hs: ServerHandshake::new(cfg), tls: None, inbuf: Vec::new() }
+        Server {
+            hs: ServerHandshake::new(cfg),
+            tls: None,
+            inbuf: Vec::new(),
+        }
     }
 
     /// Wire bytes out.
@@ -146,12 +153,22 @@ fn x509vnc_over_tls13_at_every_chunk_size_then_frames_flow() {
         let info = c.tls_info().expect("TLS done");
         assert_eq!(info.protocol, ProtocolVersion::TLSv1_3);
         assert_eq!(info.peer_certificate_sha256, Some(cert().sha256));
-        assert!(!contains(&wire, b"tls-desk"), "desktop name leaked in the clear");
+        assert!(
+            !contains(&wire, b"tls-desk"),
+            "desktop name leaked in the clear"
+        );
 
         // A Raw frame, sent through TLS.
         let mut msg = Vec::new();
         ServerMessage::FramebufferUpdate { num_rects: 1 }.encode(&mut msg);
-        RectHeader { x: 0, y: 0, width: 4, height: 2, encoding: Encoding::Raw }.encode(&mut msg);
+        RectHeader {
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 2,
+            encoding: Encoding::Raw,
+        }
+        .encode(&mut msg);
         for i in 0..8u32 {
             msg.extend_from_slice(&(0x101010 * i).to_le_bytes());
         }
@@ -161,7 +178,10 @@ fn x509vnc_over_tls13_at_every_chunk_size_then_frames_flow() {
         for piece in ct.chunks(chunk) {
             events.extend(c.receive(piece).unwrap());
         }
-        assert!(events.iter().any(|e| matches!(e, Event::Updated { .. })), "chunk {chunk}: no update");
+        assert!(
+            events.iter().any(|e| matches!(e, Event::Updated { .. })),
+            "chunk {chunk}: no update"
+        );
         assert_eq!(c.framebuffer().pixel(3, 1), 0x101010 * 7);
     }
 }
@@ -169,7 +189,10 @@ fn x509vnc_over_tls13_at_every_chunk_size_then_frames_flow() {
 #[test]
 fn wrong_pin_fails_before_any_rfb_auth() {
     let (c, s, _) = run(4096, [0xab; 32]);
-    assert!(matches!(c, Err(ClientError::Tls(_))), "expected TLS failure");
+    assert!(
+        matches!(c, Err(ClientError::Tls(_))),
+        "expected TLS failure"
+    );
     assert!(!s.hs.is_done());
 }
 

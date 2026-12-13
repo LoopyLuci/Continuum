@@ -32,7 +32,7 @@ async fn main() -> Result<()> {
     // The QMP sidecar is a separate, loopback-only listener for the local GUI.
     // It is optional: an unusable configuration (a bad port, a malformed VM
     // list) must not stop the QUIC server from coming up.
-let sidecar = match continuum_transport::ws_sidecar::WsSidecar::from_env() {
+    let sidecar = match continuum_transport::ws_sidecar::WsSidecar::from_env() {
         Ok(sidecar) => {
             // The sidecar injects keystrokes and pointer events into real
             // guests, so clients must present this token before they get

@@ -51,7 +51,9 @@ impl PolicyEnforcement {
 
     /// Check if an algorithm is allowed
     pub fn is_algorithm_allowed(&self, algorithm: &str) -> bool {
-        self.policy.allowed_algorithms.contains(&algorithm.to_string())
+        self.policy
+            .allowed_algorithms
+            .contains(&algorithm.to_string())
     }
 
     /// Check if post-quantum is required
@@ -90,7 +92,7 @@ mod tests {
     fn test_policy_enforcement() {
         let policy = SecurityPolicy::default();
         let enforcement = PolicyEnforcement::new(policy);
-        
+
         assert!(enforcement.is_algorithm_allowed("X25519"));
         assert!(!enforcement.is_algorithm_allowed("RSA"));
         assert!(enforcement.requires_sas());

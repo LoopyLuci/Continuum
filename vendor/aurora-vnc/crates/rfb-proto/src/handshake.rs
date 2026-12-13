@@ -25,7 +25,9 @@ use std::fmt;
 use crate::auth::{constant_time_eq, vnc_auth_response, CHALLENGE_LEN};
 use crate::codec::{DecodeError, Limits, PutBe, Reader};
 use crate::types::{ClientInit, SecurityType, ServerInit, Version};
-use crate::vencrypt::{InnerAuth, PlainCredentials, VeNCryptServerConfig, VeNCryptSubtype, VENCRYPT_VERSION};
+use crate::vencrypt::{
+    InnerAuth, PlainCredentials, VeNCryptServerConfig, VeNCryptSubtype, VENCRYPT_VERSION,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HandshakeError {
@@ -67,7 +69,9 @@ impl fmt::Display for HandshakeError {
             HandshakeError::NoCommonSecurity { offered } => {
                 write!(f, "no common security type (server offered {offered:?})")
             }
-            HandshakeError::UnexpectedSecurity(t) => write!(f, "peer chose security type {t:?}, which was not offered"),
+            HandshakeError::UnexpectedSecurity(t) => {
+                write!(f, "peer chose security type {t:?}, which was not offered")
+            }
             HandshakeError::AuthFailed(Some(r)) => write!(f, "authentication failed: {r}"),
             HandshakeError::AuthFailed(None) => write!(f, "authentication failed"),
             HandshakeError::Finished => write!(f, "handshake already finished"),
@@ -78,7 +82,10 @@ impl fmt::Display for HandshakeError {
                 write!(f, "no common VeNCrypt subtype (server offered {offered:?})")
             }
             HandshakeError::UnexpectedSubtype(t) => {
-                write!(f, "peer chose VeNCrypt subtype {t:?}, which was not offered")
+                write!(
+                    f,
+                    "peer chose VeNCrypt subtype {t:?}, which was not offered"
+                )
             }
             HandshakeError::TlsRefused => write!(f, "server declined to start TLS"),
             HandshakeError::InvalidState(what) => write!(f, "handshake misuse: {what}"),
@@ -163,7 +170,10 @@ impl fmt::Debug for ClientConfig {
             .field("security", &self.security)
             .field("shared", &self.shared)
             .field("password", &self.password.as_ref().map(|_| "<redacted>"))
-            .field("username", &self.username.as_ref().map(|u| String::from_utf8_lossy(u)))
+            .field(
+                "username",
+                &self.username.as_ref().map(|u| String::from_utf8_lossy(u)),
+            )
             .field("vencrypt_subtypes", &self.vencrypt_subtypes)
             .field("allow_anonymous_tls", &self.allow_anonymous_tls)
             .field("limits", &self.limits)
@@ -178,7 +188,6 @@ impl ClientConfig {
     pub fn encrypted() -> Self {
         ClientConfig {
             security: crate::compat::SECURITY_LADDER.to_vec(),
-            allow_anonymous_tls: true,
             ..Default::default()
         }
     }
@@ -188,7 +197,10 @@ impl ClientConfig {
             && match t {
                 SecurityType::None => true,
                 SecurityType::VncAuth => self.password.is_some(),
-                SecurityType::VeNCrypt => self.vencrypt_subtypes.iter().any(|&s| self.can_do_subtype(s)),
+                SecurityType::VeNCrypt => self
+                    .vencrypt_subtypes
+                    .iter()
+                    .any(|&s| self.can_do_subtype(s)),
                 _ => false,
             }
     }
@@ -263,7 +275,9 @@ impl ClientHandshake {
     /// must go through TLS. May queue output (Plain credentials).
     pub fn tls_established(&mut self) -> Result<(), HandshakeError> {
         let ClientState::AwaitTls(t) = self.state else {
-            return Err(HandshakeError::InvalidState("tls_established called when TLS was not requested"));
+            return Err(HandshakeError::InvalidState(
+                "tls_established called when TLS was not requested",
+            ));
         };
         match t.inner().expect("only TLS subtypes are chosen") {
             InnerAuth::None => self.state = ClientState::AwaitSecurityResult,
@@ -312,7 +326,10 @@ impl ClientHandshake {
 
     fn after_security(&mut self) {
         self.state = ClientState::AwaitServerInit;
-        ClientInit { shared: self.cfg.shared }.encode(&mut self.out);
+        ClientInit {
+            shared: self.cfg.shared,
+        }
+        .encode(&mut self.out);
     }
 
     fn step(&mut self, input: &[u8]) -> Result<Option<usize>, HandshakeError> {
@@ -323,8 +340,11 @@ impl ClientHandshake {
                 let v = server_v.min(self.cfg.max_version);
                 self.version = Some(v);
                 v.encode(&mut self.out);
-                self.state =
-                    if v == Version::V3_3 { ClientState::AwaitSecurityType33 } else { ClientState::AwaitSecurityTypes };
+                self.state = if v == Version::V3_3 {
+                    ClientState::AwaitSecurityType33
+                } else {
+                    ClientState::AwaitSecurityTypes
+                };
                 Ok(Some(n))
             }
             ClientState::AwaitSecurityTypes => {
@@ -332,11 +352,21 @@ impl ClientHandshake {
                 let count = r.u8()?;
                 if count == 0 {
                     let reason = r.len_prefixed(limits.max_reason_len, "failure reason")?;
-                    return Err(HandshakeError::Refused(String::from_utf8_lossy(reason).into_owned()));
+                    return Err(HandshakeError::Refused(
+                        String::from_utf8_lossy(reason).into_owned(),
+                    ));
                 }
-                let offered: Vec<SecurityType> =
-                    r.bytes(count as usize)?.iter().map(|&c| SecurityType::from_code(c)).collect();
-                let chosen = self.cfg.security.iter().copied().find(|t| offered.contains(t) && self.cfg.can_do(*t));
+                let offered: Vec<SecurityType> = r
+                    .bytes(count as usize)?
+                    .iter()
+                    .map(|&c| SecurityType::from_code(c))
+                    .collect();
+                let chosen = self
+                    .cfg
+                    .security
+                    .iter()
+                    .copied()
+                    .find(|t| offered.contains(t) && self.cfg.can_do(*t));
                 let Some(chosen) = chosen else {
                     return Err(HandshakeError::NoCommonSecurity { offered });
                 };
@@ -359,9 +389,13 @@ impl ClientHandshake {
                 match t {
                     SecurityType::Invalid => {
                         let reason = r.len_prefixed(limits.max_reason_len, "failure reason")?;
-                        return Err(HandshakeError::Refused(String::from_utf8_lossy(reason).into_owned()));
+                        return Err(HandshakeError::Refused(
+                            String::from_utf8_lossy(reason).into_owned(),
+                        ));
                     }
-                    t if !self.cfg.can_do(t) => return Err(HandshakeError::NoCommonSecurity { offered: vec![t] }),
+                    t if !self.cfg.can_do(t) => {
+                        return Err(HandshakeError::NoCommonSecurity { offered: vec![t] })
+                    }
                     SecurityType::None => {
                         self.security = Some(t);
                         self.after_security();
@@ -380,9 +414,11 @@ impl ClientHandshake {
             }
             ClientState::AwaitVncChallenge => {
                 let mut r = Reader::new(input);
-                let challenge: [u8; CHALLENGE_LEN] = r.bytes(CHALLENGE_LEN)?.try_into().expect("16 bytes");
+                let challenge: [u8; CHALLENGE_LEN] =
+                    r.bytes(CHALLENGE_LEN)?.try_into().expect("16 bytes");
                 let password = self.cfg.password.as_deref().unwrap_or_default();
-                self.out.extend_from_slice(&vnc_auth_response(password, &challenge));
+                self.out
+                    .extend_from_slice(&vnc_auth_response(password, &challenge));
                 self.state = ClientState::AwaitSecurityResult;
                 Ok(Some(r.consumed()))
             }
@@ -400,7 +436,9 @@ impl ClientHandshake {
             ClientState::AwaitVeNCryptAck => {
                 let mut r = Reader::new(input);
                 if r.u8()? != 0 {
-                    return Err(HandshakeError::Refused("server rejected VeNCrypt version 0.2".into()));
+                    return Err(HandshakeError::Refused(
+                        "server rejected VeNCrypt version 0.2".into(),
+                    ));
                 }
                 self.state = ClientState::AwaitVeNCryptSubtypes;
                 Ok(Some(r.consumed()))
@@ -453,8 +491,10 @@ impl ClientHandshake {
                     _ => {
                         let reason = if self.version.is_some_and(Version::uses_38_security) {
                             Some(
-                                String::from_utf8_lossy(r.len_prefixed(limits.max_reason_len, "failure reason")?)
-                                    .into_owned(),
+                                String::from_utf8_lossy(
+                                    r.len_prefixed(limits.max_reason_len, "failure reason")?,
+                                )
+                                .into_owned(),
                             )
                         } else {
                             None
@@ -487,7 +527,9 @@ pub struct VncAuthConfig {
 
 impl fmt::Debug for VncAuthConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VncAuthConfig").field("password", &"<redacted>").finish_non_exhaustive()
+        f.debug_struct("VncAuthConfig")
+            .field("password", &"<redacted>")
+            .finish_non_exhaustive()
     }
 }
 
@@ -552,7 +594,9 @@ impl ServerConfig {
 
     /// VeNCrypt subtypes that are both configured and completable, in order.
     fn offerable_subtypes(&self) -> Vec<VeNCryptSubtype> {
-        let Some(v) = &self.vencrypt else { return Vec::new() };
+        let Some(v) = &self.vencrypt else {
+            return Vec::new();
+        };
         let mut out: Vec<VeNCryptSubtype> = Vec::new();
         for &t in &v.subtypes {
             if v.permits(t, self.vnc_auth.is_some()) && !out.contains(&t) {
@@ -593,7 +637,14 @@ impl ServerHandshake {
     pub fn new(cfg: ServerConfig) -> Self {
         let mut out = Vec::new();
         cfg.version.encode(&mut out);
-        ServerHandshake { cfg, state: ServerState::AwaitVersion, version: None, security: None, subtype: None, out }
+        ServerHandshake {
+            cfg,
+            state: ServerState::AwaitVersion,
+            version: None,
+            security: None,
+            subtype: None,
+            out,
+        }
     }
 
     /// The negotiated VeNCrypt subtype, once chosen.
@@ -616,7 +667,9 @@ impl ServerHandshake {
     /// through TLS.
     pub fn tls_established(&mut self) -> Result<(), HandshakeError> {
         let ServerState::AwaitTls(t) = self.state else {
-            return Err(HandshakeError::InvalidState("tls_established called when TLS was not requested"));
+            return Err(HandshakeError::InvalidState(
+                "tls_established called when TLS was not requested",
+            ));
         };
         match t.inner().expect("only TLS subtypes are offered") {
             InnerAuth::None => {
@@ -625,7 +678,11 @@ impl ServerHandshake {
                 self.state = ServerState::AwaitClientInit;
             }
             InnerAuth::VncAuth => {
-                let auth = self.cfg.vnc_auth.as_ref().expect("*Vnc only offered when VncAuth is configured");
+                let auth = self
+                    .cfg
+                    .vnc_auth
+                    .as_ref()
+                    .expect("*Vnc only offered when VncAuth is configured");
                 self.out.extend_from_slice(&auth.challenge);
                 self.state = ServerState::AwaitVncResponse;
             }
@@ -647,7 +704,9 @@ impl ServerHandshake {
     /// failed SecurityResult and returns `AuthFailed`.
     pub fn resolve_plain(&mut self, accept: bool) -> Result<(), HandshakeError> {
         if !matches!(self.state, ServerState::AwaitPlainVerdict(_)) {
-            return Err(HandshakeError::InvalidState("resolve_plain called with no credentials pending"));
+            return Err(HandshakeError::InvalidState(
+                "resolve_plain called with no credentials pending",
+            ));
         }
         if accept {
             self.out.put_u32(0);
@@ -702,7 +761,11 @@ impl ServerHandshake {
                 self.state = ServerState::AwaitClientInit;
             }
             SecurityType::VncAuth => {
-                let auth = self.cfg.vnc_auth.as_ref().expect("VncAuth only offered when configured");
+                let auth = self
+                    .cfg
+                    .vnc_auth
+                    .as_ref()
+                    .expect("VncAuth only offered when configured");
                 self.out.extend_from_slice(&auth.challenge);
                 self.state = ServerState::AwaitVncResponse;
             }
@@ -737,7 +800,9 @@ impl ServerHandshake {
                         self.out.put_u32(0);
                         self.out.put_u32(reason.len() as u32);
                         self.out.extend_from_slice(reason);
-                        return Err(HandshakeError::NoCommonSecurity { offered: self.cfg.security.clone() });
+                        return Err(HandshakeError::NoCommonSecurity {
+                            offered: self.cfg.security.clone(),
+                        });
                     };
                     self.out.put_u32(t.code() as u32);
                     self.security = Some(t);
@@ -749,7 +814,9 @@ impl ServerHandshake {
                         self.out.put_u8(0);
                         self.out.put_u32(reason.len() as u32);
                         self.out.extend_from_slice(reason);
-                        return Err(HandshakeError::NoCommonSecurity { offered: self.cfg.security.clone() });
+                        return Err(HandshakeError::NoCommonSecurity {
+                            offered: self.cfg.security.clone(),
+                        });
                     }
                     let n_types = u8::try_from(offer.len()).expect("more than 255 security types");
                     self.out.put_u8(n_types);
@@ -774,7 +841,11 @@ impl ServerHandshake {
             ServerState::AwaitVncResponse => {
                 let mut r = Reader::new(input);
                 let response = r.bytes(CHALLENGE_LEN)?;
-                let auth = self.cfg.vnc_auth.as_ref().expect("VncAuth only offered when configured");
+                let auth = self
+                    .cfg
+                    .vnc_auth
+                    .as_ref()
+                    .expect("VncAuth only offered when configured");
                 let expected = vnc_auth_response(&auth.password, &auth.challenge);
                 if !constant_time_eq(response, &expected) {
                     self.fail_security("authentication failed");
@@ -793,7 +864,8 @@ impl ServerHandshake {
                 }
                 let offer = self.cfg.offerable_subtypes();
                 self.out.put_u8(0);
-                self.out.put_u8(u8::try_from(offer.len()).expect("bounded by max_vencrypt_subtypes"));
+                self.out
+                    .put_u8(u8::try_from(offer.len()).expect("bounded by max_vencrypt_subtypes"));
                 for t in &offer {
                     self.out.put_u32(t.code());
                 }

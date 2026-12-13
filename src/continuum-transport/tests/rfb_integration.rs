@@ -51,7 +51,10 @@ async fn spawn_fake_qemu(frames: Frames, sent: Arc<AtomicUsize>) -> std::net::So
 
     tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
-        socket.write_all(format!("{GREETING}\n").as_bytes()).await.unwrap();
+        socket
+            .write_all(format!("{GREETING}\n").as_bytes())
+            .await
+            .unwrap();
 
         let mut calls = 0usize;
         let mut buf = vec![0u8; 8192];
@@ -71,12 +74,18 @@ async fn spawn_fake_qemu(frames: Frames, sent: Arc<AtomicUsize>) -> std::net::So
                     continue;
                 }
                 let request: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
-                let filename = request["arguments"]["filename"].as_str().unwrap_or("").to_string();
+                let filename = request["arguments"]["filename"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
 
                 let jpeg = match &frames {
                     Frames::Fixed(bytes) => bytes.clone(),
                     Frames::Sequence(all) => {
-                        let pick = all.get(calls).unwrap_or_else(|| all.last().unwrap()).clone();
+                        let pick = all
+                            .get(calls)
+                            .unwrap_or_else(|| all.last().unwrap())
+                            .clone();
                         calls += 1;
                         pick
                     }
@@ -132,7 +141,10 @@ fn screendump_png_with_block(
 }
 
 /// Start a server for `qmp_addr`, already bound so the port is known.
-async fn start_server(qmp_addr: std::net::SocketAddr, config: RfbServerConfig) -> (RfbServer, std::net::SocketAddr) {
+async fn start_server(
+    qmp_addr: std::net::SocketAddr,
+    config: RfbServerConfig,
+) -> (RfbServer, std::net::SocketAddr) {
     let capture = Arc::new(
         QmpCaptureBackend::connect("win11", qmp_addr)
             .await
@@ -140,10 +152,18 @@ async fn start_server(qmp_addr: std::net::SocketAddr, config: RfbServerConfig) -
             .with_format(85, 64, 48),
     );
     let injector = Arc::new(
-        QmpInputInjector::new("win11", Arc::clone(capture.client()), Some("tablet0".into()))
-            .with_guest_size(64, 48),
+        QmpInputInjector::new(
+            "win11",
+            Arc::clone(capture.client()),
+            Some("tablet0".into()),
+        )
+        .with_guest_size(64, 48),
     );
-    let server = RfbServer::new(config, Arc::new(CaptureSource::with_shared_qmp(capture)), injector);
+    let server = RfbServer::new(
+        config,
+        Arc::new(CaptureSource::with_shared_qmp(capture)),
+        injector,
+    );
     let listener = server.bind().await.unwrap();
     let addr = listener.local_addr().unwrap();
     let serving = server.clone();
@@ -192,7 +212,10 @@ impl TestClient {
         // Security types: one byte of count, then the list.
         let mut count = [0u8; 1];
         stream.read_exact(&mut count).await?;
-        assert!(count[0] >= 1, "the server must offer at least one security type");
+        assert!(
+            count[0] >= 1,
+            "the server must offer at least one security type"
+        );
         let mut types = vec![0u8; count[0] as usize];
         stream.read_exact(&mut types).await?;
         assert!(types.contains(&2), "VNC Auth (2) must always be offered");
@@ -209,7 +232,7 @@ impl TestClient {
         };
         stream.write_all(&response).await?;
 
-let mut result = [0u8; 4];
+        let mut result = [0u8; 4];
         stream.read_exact(&mut result).await?;
         let status = u32::from_be_bytes(result);
         if status != 0 {
@@ -217,7 +240,7 @@ let mut result = [0u8; 4];
         }
 
         // ClientInit: share the desktop with others.
-stream.write_all(&[1]).await?;
+        stream.write_all(&[1]).await?;
 
         // ServerInit: geometry, pixel format, name.
         let mut head = [0u8; 24];
@@ -307,7 +330,11 @@ stream.write_all(&[1]).await?;
             bytes += self.apply_rect(rect).await?;
             encodings.push(rect.encoding);
         }
-        Some(Update { rectangles: count, encodings, bytes })
+        Some(Update {
+            rectangles: count,
+            encodings,
+            bytes,
+        })
     }
 
     async fn read_rect(&mut self) -> Option<RectHeader> {
@@ -539,7 +566,11 @@ async fn handshake_auth_framebuffer_and_input_all_work_over_loopback() {
     // One test for the whole path, because the interesting failures are the ones
     // where each stage works alone and the sequence does not.
     let sent = Arc::new(AtomicUsize::new(0));
-    let qmp = spawn_fake_qemu(Frames::Fixed(screendump_png(64, 48, [30, 60, 90])), Arc::clone(&sent)).await;
+    let qmp = spawn_fake_qemu(
+        Frames::Fixed(screendump_png(64, 48, [30, 60, 90])),
+        Arc::clone(&sent),
+    )
+    .await;
     let (_server, addr) = start_server(qmp, secure_config()).await;
 
     let mut client = TestClient::connect(addr, Some(PASSWORD))
@@ -610,8 +641,14 @@ async fn a_wrong_password_is_refused_and_nothing_is_disclosed() {
         let mut reason = vec![0u8; n];
         stream.read_exact(&mut reason).await.unwrap();
         let text = String::from_utf8_lossy(&reason).to_lowercase();
-        assert!(!text.contains("sesame") && !text.contains("sesamf"), "leaked the password");
-        assert!(text.contains("authentication") || text.contains("failed"), "got {text}");
+        assert!(
+            !text.contains("sesame") && !text.contains("sesamf"),
+            "leaked the password"
+        );
+        assert!(
+            text.contains("authentication") || text.contains("failed"),
+            "got {text}"
+        );
     }
 
     // And the connection must be closed: no pixels, ever.
@@ -626,7 +663,11 @@ async fn a_wrong_password_is_refused_and_nothing_is_disclosed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_negotiated_version_completes_the_handshake() {
     let sent = Arc::new(AtomicUsize::new(0));
-    let qmp = spawn_fake_qemu(Frames::Fixed(screendump_png(64, 48, [9, 9, 9])), Arc::clone(&sent)).await;
+    let qmp = spawn_fake_qemu(
+        Frames::Fixed(screendump_png(64, 48, [9, 9, 9])),
+        Arc::clone(&sent),
+    )
+    .await;
     let (_server, addr) = start_server(qmp, secure_config()).await;
 
     for banner in [&b"RFB 003.003\n"[..], b"RFB 003.007\n", b"RFB 003.008\n"] {
@@ -637,7 +678,13 @@ async fn every_negotiated_version_completes_the_handshake() {
         assert_eq!(&offered[..], b"RFB 003.008\n");
         stream.write_all(banner).await.unwrap();
 
-        let version = if banner == b"RFB 003.003\n" { 33u16 } else if banner == b"RFB 003.007\n" { 37 } else { 38 };
+        let version = if banner == b"RFB 003.003\n" {
+            33u16
+        } else if banner == b"RFB 003.007\n" {
+            37
+        } else {
+            38
+        };
 
         if version == 33 {
             // 3.3: the server states the security type as a u32.
@@ -660,12 +707,22 @@ async fn every_negotiated_version_completes_the_handshake() {
 
         let mut result = [0u8; 4];
         stream.read_exact(&mut result).await.unwrap();
-        assert_eq!(u32::from_be_bytes(result), 0, "version 3.{version} auth failed");
+        assert_eq!(
+            u32::from_be_bytes(result),
+            0,
+            "version 3.{version} auth failed"
+        );
 
         stream.write_all(&[0]).await.unwrap();
         let mut head = [0u8; 24];
         stream.read_exact(&mut head).await.unwrap();
-        assert_eq!((u16::from_be_bytes([head[0], head[1]]), u16::from_be_bytes([head[2], head[3]])), (64, 48));
+        assert_eq!(
+            (
+                u16::from_be_bytes([head[0], head[1]]),
+                u16::from_be_bytes([head[2], head[3]])
+            ),
+            (64, 48)
+        );
     }
 }
 
@@ -743,7 +800,10 @@ async fn a_non_incremental_request_resynchronises_the_whole_frame() {
     assert_pixel_close(&client.canvas, 10, 10, [64, 64, 64]);
     assert_pixel_close(&client.canvas, 60, 40, [64, 64, 64]);
     // The whole frame, not a delta.
-    assert!(update.bytes > 64 * 48 * 4 / 2, "expected a full-frame resynchronisation");
+    assert!(
+        update.bytes > 64 * 48 * 4 / 2,
+        "expected a full-frame resynchronisation"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -783,7 +843,9 @@ async fn a_raw_only_client_still_gets_correct_pixels() {
     let (_server, addr) = start_server(qmp, secure_config()).await;
 
     let mut client = TestClient::connect(addr, Some(PASSWORD)).await.unwrap();
-    client.set_encodings(&[-239, -308, 16, 224, 250, -313]).await;
+    client
+        .set_encodings(&[-239, -308, 16, 224, 250, -313])
+        .await;
     client.request_incremental().await;
 
     let update = client
@@ -805,7 +867,12 @@ async fn input_events_reach_the_guest_over_qmp() {
     // `human-monitor-command` rather than being quietly dropped.
     let recorded = Arc::new(Mutex::new(Vec::<String>::new()));
     let sent = Arc::new(AtomicUsize::new(0));
-    let qmp_addr = spawn_recording_qemu(Frames::Fixed(screendump_png(32, 32, [0, 0, 0])), Arc::clone(&sent), Arc::clone(&recorded)).await;
+    let qmp_addr = spawn_recording_qemu(
+        Frames::Fixed(screendump_png(32, 32, [0, 0, 0])),
+        Arc::clone(&sent),
+        Arc::clone(&recorded),
+    )
+    .await;
 
     let capture = Arc::new(
         QmpCaptureBackend::connect("win11", qmp_addr)
@@ -814,10 +881,18 @@ async fn input_events_reach_the_guest_over_qmp() {
             .with_format(85, 32, 32),
     );
     let injector = Arc::new(
-        QmpInputInjector::new("win11", Arc::clone(capture.client()), Some("tablet0".into()))
-            .with_guest_size(32, 32),
+        QmpInputInjector::new(
+            "win11",
+            Arc::clone(capture.client()),
+            Some("tablet0".into()),
+        )
+        .with_guest_size(32, 32),
     );
-    let server = RfbServer::new(secure_config(), Arc::new(CaptureSource::with_shared_qmp(capture)), injector);
+    let server = RfbServer::new(
+        secure_config(),
+        Arc::new(CaptureSource::with_shared_qmp(capture)),
+        injector,
+    );
     let listener = server.bind().await.unwrap();
     let addr = listener.local_addr().unwrap();
     let serving = server.clone();
@@ -858,7 +933,12 @@ async fn input_events_reach_the_guest_over_qmp() {
 async fn an_unmappable_keysym_is_refused_rather_than_guessed() {
     let recorded = Arc::new(Mutex::new(Vec::<String>::new()));
     let sent = Arc::new(AtomicUsize::new(0));
-    let qmp_addr = spawn_recording_qemu(Frames::Fixed(screendump_png(32, 32, [0, 0, 0])), sent, Arc::clone(&recorded)).await;
+    let qmp_addr = spawn_recording_qemu(
+        Frames::Fixed(screendump_png(32, 32, [0, 0, 0])),
+        sent,
+        Arc::clone(&recorded),
+    )
+    .await;
     let (_server, addr) = start_server(qmp_addr, secure_config()).await;
 
     let mut client = TestClient::connect(addr, Some(PASSWORD)).await.unwrap();
@@ -880,7 +960,11 @@ async fn an_unmappable_keysym_is_refused_rather_than_guessed() {
     client.key_event(0x62, true).await; // 'b', which does map
     let mut recovered = false;
     for _ in 0..60 {
-        if recorded.lock().iter().any(|line| line.contains("sendkey b")) {
+        if recorded
+            .lock()
+            .iter()
+            .any(|line| line.contains("sendkey b"))
+        {
             recovered = true;
             break;
         }
@@ -901,7 +985,7 @@ async fn the_client_limit_is_enforced() {
         .await
         .expect("the first client must be admitted");
 
-// The second is refused before any handshake work: the slot is taken, so the
+    // The second is refused before any handshake work: the slot is taken, so the
     // server drops the socket without sending a version banner. That is the
     // whole point of refusing early — an over-limit client gets no chance to
     // spend a framebuffer's worth of memory or an idle timeout's worth of wall
@@ -923,7 +1007,11 @@ async fn the_client_limit_is_enforced() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn several_clients_share_one_capture() {
     let sent = Arc::new(AtomicUsize::new(0));
-    let qmp = spawn_fake_qemu(Frames::Fixed(screendump_png(32, 32, [7, 7, 7])), Arc::clone(&sent)).await;
+    let qmp = spawn_fake_qemu(
+        Frames::Fixed(screendump_png(32, 32, [7, 7, 7])),
+        Arc::clone(&sent),
+    )
+    .await;
     let mut config = secure_config();
     config.max_clients = 4;
     let (_server, addr) = start_server(qmp, config).await;
@@ -935,7 +1023,10 @@ async fn several_clients_share_one_capture() {
     }
     for client in &mut clients {
         client.request_incremental().await;
-        let update = client.next_update(5_000).await.expect("every client gets a frame");
+        let update = client
+            .next_update(5_000)
+            .await
+            .expect("every client gets a frame");
         assert_eq!(update.rectangles, 1);
         assert_pixel_close(&client.canvas, 1, 1, [7, 7, 7]);
     }
@@ -961,7 +1052,10 @@ async fn spawn_recording_qemu(
 
     tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
-        socket.write_all(format!("{GREETING}\n").as_bytes()).await.unwrap();
+        socket
+            .write_all(format!("{GREETING}\n").as_bytes())
+            .await
+            .unwrap();
 
         let mut calls = 0usize;
         let mut buf = vec![0u8; 8192];
@@ -982,11 +1076,17 @@ async fn spawn_recording_qemu(
                     continue;
                 }
                 let request: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
-                let filename = request["arguments"]["filename"].as_str().unwrap_or("").to_string();
+                let filename = request["arguments"]["filename"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
                 let jpeg = match &frames {
                     Frames::Fixed(bytes) => bytes.clone(),
                     Frames::Sequence(all) => {
-                        let pick = all.get(calls).unwrap_or_else(|| all.last().unwrap()).clone();
+                        let pick = all
+                            .get(calls)
+                            .unwrap_or_else(|| all.last().unwrap())
+                            .clone();
                         calls += 1;
                         pick
                     }
@@ -1028,7 +1128,10 @@ fn assert_pixel_close(canvas: &image::RgbImage, x: u32, y: u32, expected: [u8; 3
 fn challenges_do_not_repeat() {
     let mut seen = std::collections::HashSet::new();
     for _ in 0..64 {
-        assert!(seen.insert(generate_challenge()), "a repeated challenge is replayable");
+        assert!(
+            seen.insert(generate_challenge()),
+            "a repeated challenge is replayable"
+        );
     }
 }
 

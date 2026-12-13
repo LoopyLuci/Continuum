@@ -63,13 +63,18 @@ pub enum ExtClipboard {
 impl ExtClipboard {
     /// A Provide holding only UTF-8 text (converted with [`text_to_wire`]).
     pub fn provide_text(text: &str) -> Self {
-        ExtClipboard::Provide { items: vec![(TEXT, text_to_wire(text))] }
+        ExtClipboard::Provide {
+            items: vec![(TEXT, text_to_wire(text))],
+        }
     }
 
     /// The text item of a Provide, decoded with [`text_from_wire`].
     pub fn text(&self) -> Option<String> {
         match self {
-            ExtClipboard::Provide { items } => items.iter().find(|(f, _)| *f == TEXT).map(|(_, b)| text_from_wire(b)),
+            ExtClipboard::Provide { items } => items
+                .iter()
+                .find(|(f, _)| *f == TEXT)
+                .map(|(_, b)| text_from_wire(b)),
             _ => None,
         }
     }
@@ -91,7 +96,11 @@ impl ExtClipboard {
         out.put_u32(self.flags());
         match self {
             ExtClipboard::Caps { flags, sizes } => {
-                assert_eq!(sizes.len(), (flags & FORMAT_MASK).count_ones() as usize, "one size per format");
+                assert_eq!(
+                    sizes.len(),
+                    (flags & FORMAT_MASK).count_ones() as usize,
+                    "one size per format"
+                );
                 for &s in sizes {
                     out.put_u32(s);
                 }
@@ -100,7 +109,10 @@ impl ExtClipboard {
                 let mut plain = Vec::new();
                 let mut last = 0u32;
                 for (f, data) in items {
-                    assert!(f.is_power_of_two() && f & FORMAT_MASK != 0 && *f > last, "formats must ascend");
+                    assert!(
+                        f.is_power_of_two() && f & FORMAT_MASK != 0 && *f > last,
+                        "formats must ascend"
+                    );
                     last = *f;
                     plain.put_u32(len_u32(data.len(), "clipboard data"));
                     plain.extend_from_slice(data);
@@ -116,7 +128,9 @@ impl ExtClipboard {
     pub fn decode_body(body: &[u8], max_len: u32) -> Result<Self, DecodeError> {
         let invalid = |m: String| DecodeError::Invalid(m);
         let mut r = Reader::new(body);
-        let flags = r.u32().map_err(|_| invalid("extended clipboard body shorter than 4 bytes".into()))?;
+        let flags = r
+            .u32()
+            .map_err(|_| invalid("extended clipboard body shorter than 4 bytes".into()))?;
         let formats = flags & FORMAT_MASK;
         if flags & CAPS != 0 {
             let n = formats.count_ones() as usize;
@@ -124,7 +138,10 @@ impl ExtClipboard {
                 .map(|_| r.u32())
                 .collect::<Result<_, _>>()
                 .map_err(|_| invalid("extended clipboard caps truncated".into()))?;
-            return Ok(ExtClipboard::Caps { flags: flags & !CAPS, sizes });
+            return Ok(ExtClipboard::Caps {
+                flags: flags & !CAPS,
+                sizes,
+            });
         }
         if flags & PROVIDE != 0 {
             let max_out = (max_len as usize).saturating_add(4 * formats.count_ones() as usize);
@@ -137,14 +154,18 @@ impl ExtClipboard {
                 if formats & f == 0 {
                     continue;
                 }
-                let size = p.u32().map_err(|_| invalid(format!("clipboard provide ends before format {f:#x}")))?;
+                let size = p
+                    .u32()
+                    .map_err(|_| invalid(format!("clipboard provide ends before format {f:#x}")))?;
                 total += u64::from(size);
                 if total > u64::from(max_len) {
-                    return Err(invalid(format!("clipboard provide exceeds the {max_len}-byte limit")));
+                    return Err(invalid(format!(
+                        "clipboard provide exceeds the {max_len}-byte limit"
+                    )));
                 }
-                let data = p
-                    .bytes(size as usize)
-                    .map_err(|_| invalid(format!("clipboard provide truncated in format {f:#x}")))?;
+                let data = p.bytes(size as usize).map_err(|_| {
+                    invalid(format!("clipboard provide truncated in format {f:#x}"))
+                })?;
                 items.push((f, data.to_vec()));
             }
             return Ok(ExtClipboard::Provide { items });
@@ -206,18 +227,28 @@ mod tests {
     #[test]
     fn every_action_round_trips() {
         for m in [
-            ExtClipboard::Caps { flags: TEXT | HTML | REQUEST | PROVIDE, sizes: vec![1000, 0] },
+            ExtClipboard::Caps {
+                flags: TEXT | HTML | REQUEST | PROVIDE,
+                sizes: vec![1000, 0],
+            },
             ExtClipboard::Request { formats: TEXT },
             ExtClipboard::Peek,
             ExtClipboard::Notify { formats: 0 },
-            ExtClipboard::Notify { formats: TEXT | RTF },
+            ExtClipboard::Notify {
+                formats: TEXT | RTF,
+            },
             ExtClipboard::provide_text("héllo\nwörld ✓"),
-            ExtClipboard::Provide { items: vec![(TEXT, b"a\0".to_vec()), (HTML, b"<b>a</b>".to_vec())] },
+            ExtClipboard::Provide {
+                items: vec![(TEXT, b"a\0".to_vec()), (HTML, b"<b>a</b>".to_vec())],
+            },
             ExtClipboard::Other { flags: 1 << 30 },
         ] {
             assert_eq!(round_trip(&m), m);
         }
-        assert_eq!(ExtClipboard::provide_text("a\r\nb\nc").text().unwrap(), "a\nb\nc");
+        assert_eq!(
+            ExtClipboard::provide_text("a\r\nb\nc").text().unwrap(),
+            "a\nb\nc"
+        );
     }
 
     #[test]
@@ -230,18 +261,33 @@ mod tests {
     #[test]
     fn the_limit_applies_to_decompressed_size() {
         // 1 MiB of zeros compresses to about a kilobyte.
-        let bomb = ExtClipboard::Provide { items: vec![(TEXT, vec![0; 1 << 20])] };
+        let bomb = ExtClipboard::Provide {
+            items: vec![(TEXT, vec![0; 1 << 20])],
+        };
         let mut b = Vec::new();
         bomb.encode_body(&mut b);
         assert!(b.len() < 4096);
-        assert!(matches!(ExtClipboard::decode_body(&b, 64 * 1024), Err(DecodeError::Invalid(_))));
+        assert!(matches!(
+            ExtClipboard::decode_body(&b, 64 * 1024),
+            Err(DecodeError::Invalid(_))
+        ));
         assert_eq!(ExtClipboard::decode_body(&b, 1 << 20).unwrap(), bomb);
     }
 
     #[test]
     fn malformed_bodies_are_invalid() {
-        for body in [&[0u8, 0][..], &(CAPS | TEXT).to_be_bytes(), &(PROVIDE | TEXT).to_be_bytes()] {
-            assert!(matches!(ExtClipboard::decode_body(body, 1024), Err(DecodeError::Invalid(_))), "{body:?}");
+        for body in [
+            &[0u8, 0][..],
+            &(CAPS | TEXT).to_be_bytes(),
+            &(PROVIDE | TEXT).to_be_bytes(),
+        ] {
+            assert!(
+                matches!(
+                    ExtClipboard::decode_body(body, 1024),
+                    Err(DecodeError::Invalid(_))
+                ),
+                "{body:?}"
+            );
         }
     }
 }

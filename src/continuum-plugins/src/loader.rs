@@ -30,12 +30,22 @@ impl PluginLoader {
 
     /// Get a plugin by name
     pub async fn get(&self, name: &str) -> Option<String> {
-        self.plugins.read().await.get(name).map(|p| p.metadata().name.clone())
+        self.plugins
+            .read()
+            .await
+            .get(name)
+            .map(|p| p.metadata().name.clone())
     }
 
     /// List all loaded plugins
     pub async fn list(&self) -> Vec<String> {
         self.plugins.read().await.keys().cloned().collect()
+    }
+}
+
+impl Default for PluginLoader {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -54,6 +64,12 @@ impl PluginRegistry {
     /// Get loader
     pub fn loader(&self) -> &PluginLoader {
         &self.loader
+    }
+}
+
+impl Default for PluginRegistry {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

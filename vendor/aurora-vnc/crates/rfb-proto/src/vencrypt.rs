@@ -54,8 +54,11 @@ pub enum InnerAuth {
 impl VeNCryptSubtype {
     /// The preference order Aurora uses when nothing else is configured:
     /// certificate-authenticated TLS only, strongest inner auth first.
-    pub const SECURE_DEFAULT: [VeNCryptSubtype; 3] =
-        [VeNCryptSubtype::X509Plain, VeNCryptSubtype::X509Vnc, VeNCryptSubtype::X509None];
+    pub const SECURE_DEFAULT: [VeNCryptSubtype; 3] = [
+        VeNCryptSubtype::X509Plain,
+        VeNCryptSubtype::X509Vnc,
+        VeNCryptSubtype::X509None,
+    ];
 
     pub fn code(self) -> u32 {
         match self {
@@ -91,7 +94,10 @@ impl VeNCryptSubtype {
     /// TLS without server authentication (legacy anonymous Diffie-Hellman).
     /// Off by default everywhere: it is open to man-in-the-middle attacks.
     pub fn is_anonymous(self) -> bool {
-        matches!(self, VeNCryptSubtype::TlsNone | VeNCryptSubtype::TlsVnc | VeNCryptSubtype::TlsPlain)
+        matches!(
+            self,
+            VeNCryptSubtype::TlsNone | VeNCryptSubtype::TlsVnc | VeNCryptSubtype::TlsPlain
+        )
     }
 
     /// The authentication run inside TLS, or `None` for subtypes that do not
@@ -125,9 +131,8 @@ impl Default for VeNCryptServerConfig {
     fn default() -> Self {
         VeNCryptServerConfig {
             subtypes: vec![
-                VeNCryptSubtype::X509Plain,
                 VeNCryptSubtype::X509Vnc,
-                VeNCryptSubtype::X509None,
+                VeNCryptSubtype::X509Plain,
                 VeNCryptSubtype::TlsPlain,
                 VeNCryptSubtype::TlsVnc,
                 VeNCryptSubtype::TlsNone,
@@ -175,7 +180,9 @@ impl PlainCredentials {
         let mut r = crate::codec::Reader::new(buf);
         let (ulen, plen) = (r.u32()?, r.u32()?);
         if ulen > max || plen > max {
-            return Err(crate::DecodeError::Invalid(format!("Plain credential length exceeds limit {max}")));
+            return Err(crate::DecodeError::Invalid(format!(
+                "Plain credential length exceeds limit {max}"
+            )));
         }
         let username = r.bytes(ulen as usize)?.to_vec();
         let password = r.bytes(plen as usize)?.to_vec();

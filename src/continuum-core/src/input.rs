@@ -119,7 +119,10 @@ mod tests {
 
     #[test]
     fn test_mouse_button_wire_names() {
-        assert_eq!(serde_json::to_string(&MouseButton::Left).unwrap(), "\"left\"");
+        assert_eq!(
+            serde_json::to_string(&MouseButton::Left).unwrap(),
+            "\"left\""
+        );
         assert_eq!(
             serde_json::to_string(&MouseButton::Right).unwrap(),
             "\"right\""

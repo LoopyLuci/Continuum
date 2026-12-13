@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub struct VideoFrame {
     pub width: u32,
     pub height: u32,
-    pub data: Vec<u8>, // RGB24 format
+    pub data: Vec<u8>,  // RGB24 format
     pub timestamp: u64, // milliseconds
 }
 
@@ -66,16 +66,19 @@ pub struct DecoderConfig {
 pub trait VideoEncoder: Send {
     /// Encode a raw frame
     fn encode(&mut self, frame: &VideoFrame) -> continuum_core::ContinuumResult<EncodedFrame>;
-    
+
     /// Encode a keyframe
-    fn encode_keyframe(&mut self, frame: &VideoFrame) -> continuum_core::ContinuumResult<EncodedFrame>;
-    
+    fn encode_keyframe(
+        &mut self,
+        frame: &VideoFrame,
+    ) -> continuum_core::ContinuumResult<EncodedFrame>;
+
     /// Update bitrate
     fn set_bitrate(&mut self, kbps: u32);
-    
+
     /// Update quality
     fn set_quality(&mut self, quality: u8);
-    
+
     /// Get encoder capabilities
     fn capabilities(&self) -> EncoderCapabilities;
 }
@@ -107,22 +110,26 @@ pub struct JpegEncoder {
 
 impl JpegEncoder {
     pub fn new(config: EncoderConfig) -> Self {
-        Self { quality: config.quality }
+        Self {
+            quality: config.quality,
+        }
     }
 }
 
 impl VideoEncoder for JpegEncoder {
     fn encode(&mut self, frame: &VideoFrame) -> continuum_core::ContinuumResult<EncodedFrame> {
-        let img = ImageBuffer::<Rgb<u8>, _>::from_raw(
-            frame.width,
-            frame.height,
-            frame.data.clone(),
-        ).ok_or_else(|| continuum_core::ContinuumError::Video("Invalid frame dimensions".into()))?;
+        let img =
+            ImageBuffer::<Rgb<u8>, _>::from_raw(frame.width, frame.height, frame.data.clone())
+                .ok_or_else(|| {
+                    continuum_core::ContinuumError::Video("Invalid frame dimensions".into())
+                })?;
 
         let mut output = Vec::new();
-        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut output, self.quality);
-        encoder.encode_image(&img)
-            .map_err(|e| continuum_core::ContinuumError::Video(format!("JPEG encode error: {}", e)))?;
+        let mut encoder =
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut output, self.quality);
+        encoder.encode_image(&img).map_err(|e| {
+            continuum_core::ContinuumError::Video(format!("JPEG encode error: {}", e))
+        })?;
 
         Ok(EncodedFrame {
             data: output,
@@ -134,7 +141,10 @@ impl VideoEncoder for JpegEncoder {
         })
     }
 
-    fn encode_keyframe(&mut self, frame: &VideoFrame) -> continuum_core::ContinuumResult<EncodedFrame> {
+    fn encode_keyframe(
+        &mut self,
+        frame: &VideoFrame,
+    ) -> continuum_core::ContinuumResult<EncodedFrame> {
         self.encode(frame)
     }
 
@@ -143,7 +153,7 @@ impl VideoEncoder for JpegEncoder {
     }
 
     fn set_quality(&mut self, quality: u8) {
-        self.quality = quality.min(100).max(1);
+        self.quality = quality.clamp(1, 100);
     }
 
     fn capabilities(&self) -> EncoderCapabilities {
@@ -171,11 +181,12 @@ impl JpegDecoder {
 
 impl VideoDecoder for JpegDecoder {
     fn decode(&mut self, frame: &EncodedFrame) -> continuum_core::ContinuumResult<VideoFrame> {
-        let img = image::load_from_memory(&frame.data)
-            .map_err(|e| continuum_core::ContinuumError::Video(format!("JPEG decode error: {}", e)))?;
-        
+        let img = image::load_from_memory(&frame.data).map_err(|e| {
+            continuum_core::ContinuumError::Video(format!("JPEG decode error: {}", e))
+        })?;
+
         let rgb = img.to_rgb8();
-        
+
         Ok(VideoFrame {
             width: rgb.width(),
             height: rgb.height(),
@@ -196,7 +207,9 @@ pub fn create_encoder(config: EncoderConfig) -> Box<dyn VideoEncoder> {
 /// Create a decoder for the given codec type
 pub fn create_decoder(config: DecoderConfig, codec_type: CodecType) -> Box<dyn VideoDecoder> {
     match codec_type {
-        _ => Box::new(JpegDecoder::new(config)), // Fallback to JPEG
+        CodecType::Jpeg | CodecType::H264 | CodecType::H265 | CodecType::Av1 | CodecType::Vp9 => {
+            Box::new(JpegDecoder::new(config))
+        }
     }
 }
 
@@ -226,14 +239,17 @@ mod tests {
             quality: 80,
             ..Default::default()
         };
-        
+
         let mut encoder = JpegEncoder::new(config);
         let encoded = encoder.encode(&frame).unwrap();
         assert_eq!(encoded.codec_type, CodecType::Jpeg);
         assert!(encoded.is_keyframe);
         assert!(!encoded.data.is_empty());
 
-        let decoder_config = DecoderConfig { width: 100, height: 100 };
+        let decoder_config = DecoderConfig {
+            width: 100,
+            height: 100,
+        };
         let mut decoder = JpegDecoder::new(decoder_config);
         let decoded = decoder.decode(&encoded).unwrap();
         assert_eq!(decoded.width, 100);

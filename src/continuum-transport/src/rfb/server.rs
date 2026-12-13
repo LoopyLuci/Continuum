@@ -67,7 +67,7 @@ use crate::rfb::encoder::{
     MAX_TIGHT_RECT_WIDTH,
 };
 use crate::rfb::proto::{
-    decode_client_message, decide_version, negotiate_security_type, parse_client_version,
+    decide_version, decode_client_message, negotiate_security_type, parse_client_version,
     security_type_offer, write_framebuffer_update_header, write_security_result, ClientMessage,
     CopyRect, PixelFormat, SecurityType, ServerInit, VersionDecision, DEFAULT_DESKTOP_NAME,
     MAX_CUT_TEXT_BYTES, MAX_VERSION_BANNER_BYTES, SECURITY_NONE, SECURITY_VNC_AUTH,
@@ -487,7 +487,9 @@ async fn capture_loop(shared: Arc<Shared>) {
                             let _ = shared.frames.send(frame);
                             shared.captures.fetch_add(1, Ordering::Relaxed);
                         }
-                        Err(e) => tracing::warn!(error = %e, "captured frame did not match its size"),
+                        Err(e) => {
+                            tracing::warn!(error = %e, "captured frame did not match its size")
+                        }
                     }
                 }
                 Err(e) => tracing::warn!(error = %e, "could not decode a captured frame"),
@@ -604,8 +606,11 @@ async fn handle_client(
     let _ = stream.set_nodelay(true);
     let (mut reader, mut writer) = stream.into_split();
 
-    let (width, height) = match timeout(HANDSHAKE_TIMEOUT, handshake(&mut reader, &mut writer, shared))
-        .await
+    let (width, height) = match timeout(
+        HANDSHAKE_TIMEOUT,
+        handshake(&mut reader, &mut writer, shared),
+    )
+    .await
     {
         Ok(result) => {
             result?;
@@ -655,11 +660,7 @@ async fn handle_client(
     // out a 50 ms pacing delay; applying input inline would stall this client's
     // framebuffer updates for the duration of a keystroke.
     let (input_tx, input_rx) = tokio::sync::mpsc::channel::<InputCommand>(INPUT_QUEUE_DEPTH);
-    let input_task = tokio::spawn(input_task(
-        Arc::clone(&shared.injector),
-        input_rx,
-        peer,
-    ));
+    let input_task = tokio::spawn(input_task(Arc::clone(&shared.injector), input_rx, peer));
 
     // Seed the client from the current frame at subscribe time, and queue a
     // full-screen request so the next captured frame is actually sent.
@@ -1088,8 +1089,7 @@ fn framed_length(head: &[u8]) -> Result<Option<usize>, RfbError> {
             if head.len() < 8 {
                 return Ok(None);
             }
-            let length =
-                u32::from_be_bytes([head[4], head[5], head[6], head[7]]) as usize;
+            let length = u32::from_be_bytes([head[4], head[5], head[6], head[7]]) as usize;
             if length > MAX_CUT_TEXT_BYTES {
                 return Err(RfbError::Undecodable(format!(
                     "ClientCutText claimed {length} bytes; this server accepts at most \
@@ -1172,14 +1172,9 @@ fn handle_client_message(
             // has stopped changing nothing further is ever published, so the
             // client waits indefinitely for an update that will not come.
             if !state.seeded {
-                let current = shared
-                    .latest
-                    .lock()
-                    .ok()
-                    .and_then(|slot| slot.clone());
+                let current = shared.latest.lock().ok().and_then(|slot| slot.clone());
                 if let Some(frame) = current {
-                    if state.view.width() != frame.width()
-                        || state.view.height() != frame.height()
+                    if state.view.width() != frame.width() || state.view.height() != frame.height()
                     {
                         state.view.resize(frame.width(), frame.height());
                     }
@@ -1204,12 +1199,7 @@ fn handle_client_message(
 
         ClientMessage::KeyEvent { down, keysym } => {
             if shared.config.allow_input {
-                enqueue_input(
-                    input_tx,
-                    InputCommand::Key { keysym, down },
-                    peer,
-                    "key",
-                );
+                enqueue_input(input_tx, InputCommand::Key { keysym, down }, peer, "key");
             }
         }
 
@@ -1481,7 +1471,10 @@ async fn apply_key(injector: &QmpInputInjector, keysym: u32, down: bool) {
         // `sendkey` presses and releases atomically, so a release has nothing to
         // send. A client holding a key across frames gets a discrete tap, which
         // is the best HMP offers.
-        tracing::trace!(keysym = format!("{keysym:#x}"), "key release is implicit in sendkey");
+        tracing::trace!(
+            keysym = format!("{keysym:#x}"),
+            "key release is implicit in sendkey"
+        );
         return;
     }
     match keysym_to_sendkey(keysym) {
@@ -1569,8 +1562,10 @@ pub fn keysym_to_sendkey(keysym: u32) -> Result<String, UnsupportedKeysym> {
     // only symptom is a log line.
     if (0x01..=0x1A).contains(&keysym) {
         let letter = char::from_u32(0x61u32 + (keysym - 0x01)).ok_or(UnsupportedKeysym)?;
-        let mut mods = ModifierKeys::default();
-        mods.ctrl = true;
+        let mods = ModifierKeys {
+            ctrl: true,
+            ..ModifierKeys::default()
+        };
         return resolve_sendkey(letter.to_string().as_str(), mods).map_err(|_| UnsupportedKeysym);
     }
 
@@ -1579,8 +1574,10 @@ pub fn keysym_to_sendkey(keysym: u32) -> Result<String, UnsupportedKeysym> {
         let base = keysym - 0x0100;
         if (0x20..=0x7E).contains(&base) {
             let ch = char::from_u32(base).ok_or(UnsupportedKeysym)?;
-            let mut mods = ModifierKeys::default();
-            mods.alt = true;
+            let mods = ModifierKeys {
+                alt: true,
+                ..ModifierKeys::default()
+            };
             return resolve_sendkey(ch.to_string().as_str(), mods).map_err(|_| UnsupportedKeysym);
         }
     }
@@ -1593,7 +1590,9 @@ pub fn keysym_to_sendkey(keysym: u32) -> Result<String, UnsupportedKeysym> {
             .map_err(|_| UnsupportedKeysym);
     }
     if let Some(name) = keysym_name(keysym) {
-        return control_key(name).map(str::to_string).ok_or(UnsupportedKeysym);
+        return control_key(name)
+            .map(str::to_string)
+            .ok_or(UnsupportedKeysym);
     }
     Err(UnsupportedKeysym)
 }
@@ -1638,7 +1637,10 @@ fn keysym_name(keysym: u32) -> Option<&'static str> {
 
 /// Build the `continuum-core` input event for a keysym, for callers that want to
 /// batch or inspect input rather than apply it immediately.
-pub fn keysym_to_input_event(keysym: u32, down: bool) -> Result<RemoteInputEvent, UnsupportedKeysym> {
+pub fn keysym_to_input_event(
+    keysym: u32,
+    down: bool,
+) -> Result<RemoteInputEvent, UnsupportedKeysym> {
     let name = keysym_to_sendkey(keysym)?;
     Ok(RemoteInputEvent {
         action: if down {
@@ -1667,8 +1669,14 @@ mod tests {
 
     #[test]
     fn defaults_are_loopback_and_authenticated() {
-        let config = RfbServerConfig::secure(format!("127.0.0.1:{DEFAULT_PORT}").parse().unwrap(), "hunter2");
-        assert!(config.bind.ip().is_loopback(), "must not default to a routable address");
+        let config = RfbServerConfig::secure(
+            format!("127.0.0.1:{DEFAULT_PORT}").parse().unwrap(),
+            "hunter2",
+        );
+        assert!(
+            config.bind.ip().is_loopback(),
+            "must not default to a routable address"
+        );
         assert!(!config.allow_none_auth, "VNC Auth must be on by default");
         assert_eq!(config.max_clients, DEFAULT_MAX_CLIENTS);
         assert_eq!(config.write_queue_depth, DEFAULT_WRITE_QUEUE_DEPTH);
@@ -1679,7 +1687,10 @@ mod tests {
     fn configuration_debug_output_never_contains_the_password() {
         let config = RfbServerConfig::secure("127.0.0.1:5900".parse().unwrap(), "sesame");
         let rendered = format!("{config:?}");
-        assert!(!rendered.contains("sesame"), "the password leaked into Debug: {rendered}");
+        assert!(
+            !rendered.contains("sesame"),
+            "the password leaked into Debug: {rendered}"
+        );
         assert!(rendered.contains("redacted"));
     }
 
@@ -1714,9 +1725,11 @@ mod tests {
         assert!(palette.validate().is_err());
 
         // Exactly eight bytes is the boundary and must be accepted.
-        assert!(RfbServerConfig::secure("127.0.0.1:5900".parse().unwrap(), "12345678")
-            .validate()
-            .is_ok());
+        assert!(
+            RfbServerConfig::secure("127.0.0.1:5900".parse().unwrap(), "12345678")
+                .validate()
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1776,7 +1789,11 @@ mod tests {
             (0x2D, "minus"),
             (0x7E, "shift-grave_accent"),
         ] {
-            assert_eq!(keysym_to_sendkey(keysym).unwrap(), expected, "keysym {keysym:#x}");
+            assert_eq!(
+                keysym_to_sendkey(keysym).unwrap(),
+                expected,
+                "keysym {keysym:#x}"
+            );
         }
     }
 
@@ -1792,7 +1809,10 @@ mod tests {
             (0xFFFF, "delete"),
         ] {
             let mapped = keysym_to_sendkey(keysym).unwrap();
-            assert!(mapped.contains(expected), "keysym {keysym:#x} produced {mapped:?}");
+            assert!(
+                mapped.contains(expected),
+                "keysym {keysym:#x} produced {mapped:?}"
+            );
         }
     }
 
@@ -1820,7 +1840,10 @@ mod tests {
         let down = keysym_to_input_event(0x61, true).unwrap();
         assert_eq!(down.action, InputAction::KeyPress);
         assert_eq!(down.key.as_deref(), Some("a"));
-        assert_eq!(keysym_to_input_event(0x61, false).unwrap().action, InputAction::KeyUp);
+        assert_eq!(
+            keysym_to_input_event(0x61, false).unwrap().action,
+            InputAction::KeyUp
+        );
         assert!(keysym_to_input_event(0xFE50, true).is_err());
     }
 
@@ -1832,26 +1855,52 @@ mod tests {
         assert_eq!(framed_length(&[3; 10]).unwrap(), Some(10), "UpdateRequest");
         assert_eq!(framed_length(&[4; 8]).unwrap(), Some(8), "KeyEvent");
         assert_eq!(framed_length(&[5; 6]).unwrap(), Some(6), "PointerEvent");
-        assert_eq!(framed_length(&[2, 0, 0, 1, 0, 0, 0, 0]).unwrap(), Some(8), "SetEncodings");
-        assert_eq!(framed_length(&[6, 0, 0, 0, 0, 0, 0, 2, 0, 0]).unwrap(), Some(10), "CutText");
+        assert_eq!(
+            framed_length(&[2, 0, 0, 1, 0, 0, 0, 0]).unwrap(),
+            Some(8),
+            "SetEncodings"
+        );
+        assert_eq!(
+            framed_length(&[6, 0, 0, 0, 0, 0, 0, 2, 0, 0]).unwrap(),
+            Some(10),
+            "CutText"
+        );
     }
 
     #[test]
     fn framing_asks_for_more_bytes_rather_than_guessing() {
         assert_eq!(framed_length(&[]).unwrap(), None);
-        assert_eq!(framed_length(&[0, 0, 0]).unwrap(), None, "SetPixelFormat is incomplete");
-        assert_eq!(framed_length(&[2, 0, 0]).unwrap(), None, "the count is missing");
-        assert_eq!(framed_length(&[6, 0, 0, 0]).unwrap(), None, "the length is missing");
+        assert_eq!(
+            framed_length(&[0, 0, 0]).unwrap(),
+            None,
+            "SetPixelFormat is incomplete"
+        );
+        assert_eq!(
+            framed_length(&[2, 0, 0]).unwrap(),
+            None,
+            "the count is missing"
+        );
+        assert_eq!(
+            framed_length(&[6, 0, 0, 0]).unwrap(),
+            None,
+            "the length is missing"
+        );
     }
 
     #[test]
     fn framing_refuses_unbounded_client_controlled_allocations() {
         // Both lengths are checked before a buffer of that size would exist.
         let encodings = vec![2u8, 0, 0xff, 0xff];
-        assert!(framed_length(&encodings).is_err(), "65535 encodings is 256 KiB");
+        assert!(
+            framed_length(&encodings).is_err(),
+            "65535 encodings is 256 KiB"
+        );
 
         let cut_text = vec![6u8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff];
-        assert!(framed_length(&cut_text).is_err(), "a 4 GiB clipboard is not a buffer");
+        assert!(
+            framed_length(&cut_text).is_err(),
+            "a 4 GiB clipboard is not a buffer"
+        );
 
         let many = [2u8, 0, 0x04, 0x01];
         assert!(
@@ -1915,11 +1964,19 @@ mod tests {
         let update = build_update(&mut state, &frame).expect("an update");
 
         assert_eq!(&update[..2], &[0, 0], "message type 0 and its padding");
-        assert_eq!(u16::from_be_bytes([update[2], update[3]]), 1, "one rectangle");
+        assert_eq!(
+            u16::from_be_bytes([update[2], update[3]]),
+            1,
+            "one rectangle"
+        );
         assert_eq!(u16::from_be_bytes([update[4], update[5]]), 200, "rect x");
         assert_eq!(u16::from_be_bytes([update[6], update[7]]), 100, "rect y");
         assert_eq!(u16::from_be_bytes([update[8], update[9]]), 16, "rect width");
-        assert_eq!(u16::from_be_bytes([update[10], update[11]]), 16, "rect height");
+        assert_eq!(
+            u16::from_be_bytes([update[10], update[11]]),
+            16,
+            "rect height"
+        );
 
         let full_frame_bytes = 320 * 240 * 4;
         assert!(
@@ -1927,7 +1984,10 @@ mod tests {
             "a 16x16 change produced {} bytes against a {full_frame_bytes}-byte full frame",
             update.len()
         );
-        assert_eq!(state.view, frame, "the client's view must be resynchronised");
+        assert_eq!(
+            state.view, frame,
+            "the client's view must be resynchronised"
+        );
     }
 
     #[test]
@@ -1961,7 +2021,11 @@ mod tests {
         });
         state.needs_full_refresh.store(true, Ordering::Release);
         let full = build_update(&mut state, &frame).expect("full frame");
-        assert_eq!(u16::from_be_bytes([full[8], full[9]]), 64, "the whole width");
+        assert_eq!(
+            u16::from_be_bytes([full[8], full[9]]),
+            64,
+            "the whole width"
+        );
     }
 
     #[test]
@@ -2019,7 +2083,10 @@ mod tests {
             "the first rectangle is CopyRect"
         );
         assert_eq!(&update[16..20], &[0, 0, 0, 5], "copying source (0, 5)");
-        assert_eq!(state.view, scrolled, "the client's view must be resynchronised");
+        assert_eq!(
+            state.view, scrolled,
+            "the client's view must be resynchronised"
+        );
         assert!(
             update.len() < 4096,
             "a scroll must be cheap, not a full frame"
@@ -2038,8 +2105,16 @@ mod tests {
         assert_eq!(&update[..4], &[0, 0, 0, 1]);
         assert_eq!(u16::from_be_bytes([update[4], update[5]]), 0, "x is zero");
         assert_eq!(u16::from_be_bytes([update[6], update[7]]), 0, "y is zero");
-        assert_eq!(u16::from_be_bytes([update[8], update[9]]), 80, "the new width");
-        assert_eq!(u16::from_be_bytes([update[10], update[11]]), 60, "the new height");
+        assert_eq!(
+            u16::from_be_bytes([update[8], update[9]]),
+            80,
+            "the new width"
+        );
+        assert_eq!(
+            u16::from_be_bytes([update[10], update[11]]),
+            60,
+            "the new height"
+        );
         assert_eq!(
             i32::from_be_bytes(update[12..16].try_into().unwrap()),
             -223,
@@ -2080,8 +2155,12 @@ mod tests {
         assert_eq!(update[16], 0x01, "the Tight control byte");
         let second_header = 4 + 12 + tight_payload_size(&update[16..]);
         let second_x = u16::from_be_bytes([update[second_header], update[second_header + 1]]);
-        let second_width = u16::from_be_bytes([update[second_header + 4], update[second_header + 5]]);
-        assert_eq!(second_x, 2048, "the second rectangle starts where the first ended");
+        let second_width =
+            u16::from_be_bytes([update[second_header + 4], update[second_header + 5]]);
+        assert_eq!(
+            second_x, 2048,
+            "the second rectangle starts where the first ended"
+        );
         assert_eq!(second_width, 3000 - 2048);
         assert_eq!(
             update.len(),
@@ -2108,7 +2187,10 @@ mod tests {
         // The specification constrains the rectangle's width and height, not its
         // origin: tiles are cut relative to the rectangle.
         assert!(hextile_aligned(&aligned, 1280, 800));
-        assert_eq!(choose_encoding(&hextile_state, &frame, &aligned), Encoding::Hextile);
+        assert_eq!(
+            choose_encoding(&hextile_state, &frame, &aligned),
+            Encoding::Hextile
+        );
 
         // 30 is not a multiple of 16 and the rectangle is nowhere near the edge.
         let unaligned = ChangedRegion {
@@ -2159,7 +2241,11 @@ mod tests {
             2,
             "a solid 64x48 frame is cheaper as RRE"
         );
-        assert_eq!(update.len(), 16 + 8, "four bytes of count and one background pixel");
+        assert_eq!(
+            update.len(),
+            16 + 8,
+            "four bytes of count and one background pixel"
+        );
     }
 
     // ── Geometry helpers ──────────────────────────────────────────────────
@@ -2205,15 +2291,25 @@ mod tests {
         );
 
         assert!(
-            PendingRequest { x: 0, y: 0, width: 0, height: 0 }
-                .clip(1280, 800)
-                .is_none(),
+            PendingRequest {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0
+            }
+            .clip(1280, 800)
+            .is_none(),
             "a zero-area request must not be answered with the whole frame"
         );
         assert!(
-            PendingRequest { x: 2000, y: 0, width: 10, height: 10 }
-                .clip(1280, 800)
-                .is_none(),
+            PendingRequest {
+                x: 2000,
+                y: 0,
+                width: 10,
+                height: 10
+            }
+            .clip(1280, 800)
+            .is_none(),
             "a request entirely off-screen has nothing to answer"
         );
     }
@@ -2307,39 +2403,45 @@ mod tests {
         let retained_height = source.height() as i32 - dy as i32;
         for y in 0..retained_height.max(0) as u16 {
             let start = y as usize * out.stride();
-            let source_start = (y as i32 + dy as i32) as usize * source.stride()
-                + dx as usize * 4;
+            let source_start = (y as i32 + dy as i32) as usize * source.stride() + dx as usize * 4;
             out.pixels_mut()[start..start + row_bytes]
                 .copy_from_slice(&source.pixels()[source_start..source_start + row_bytes]);
         }
         let blank = Framebuffer::new(source.width(), source.height());
         for region in blank.exposed_by_scroll(dx, dy) {
-            paint(&mut out, region.x, region.y, region.width, region.height, [7, 7, 7, 255]);
+            paint(
+                &mut out,
+                region.x,
+                region.y,
+                region.width,
+                region.height,
+                [7, 7, 7, 255],
+            );
         }
         out
     }
 
     /// Total bytes a Tight rectangle occupies, given its payload from the control
-/// byte onwards.
-///
-/// The compact length follows the control byte rather than preceding it, which
-/// is the detail this walks twice by hand.
-fn tight_payload_size(payload: &[u8]) -> usize {
-    let first = payload[1];
-    if first & 0x80 == 0 {
-        // One byte: the length is itself.
-        1 + 1 + first as usize
-    } else {
-        // Two or three bytes: the second byte's high bit says which, and the
-        // seven-bit groups run low bits first.
-        let low = (first as usize & 0x7F) | ((payload[2] as usize & 0x7F) << 7);
-        if payload[2] & 0x80 == 0 {
-            1 + 2 + low
+    /// byte onwards.
+    ///
+    /// The compact length follows the control byte rather than preceding it, which
+    /// is the detail this walks twice by hand.
+    fn tight_payload_size(payload: &[u8]) -> usize {
+        let first = payload[1];
+        if first & 0x80 == 0 {
+            // One byte: the length is itself.
+            1 + 1 + first as usize
         } else {
-            1 + 3 + low + ((payload[3] as usize) << 14)
+            // Two or three bytes: the second byte's high bit says which, and the
+            // seven-bit groups run low bits first.
+            let low = (first as usize & 0x7F) | ((payload[2] as usize & 0x7F) << 7);
+            if payload[2] & 0x80 == 0 {
+                1 + 2 + low
+            } else {
+                1 + 3 + low + ((payload[3] as usize) << 14)
+            }
         }
     }
-}
 }
 #[cfg(test)]
 mod chord_tests {

@@ -58,7 +58,11 @@ impl Version {
             (3, 7) => Version::V3_7,
             (3, _) => Version::V3_3,
             (m, _) if m > 3 => Version::V3_8,
-            _ => return Err(DecodeError::Invalid(format!("unsupported RFB version {major}.{minor}"))),
+            _ => {
+                return Err(DecodeError::Invalid(format!(
+                    "unsupported RFB version {major}.{minor}"
+                )))
+            }
         };
         Ok((v, r.consumed()))
     }
@@ -209,10 +213,16 @@ impl PixelFormat {
 
     pub fn validate(&self) -> Result<(), DecodeError> {
         if !matches!(self.bits_per_pixel, 8 | 16 | 32) {
-            return Err(DecodeError::Invalid(format!("bits-per-pixel {} not 8/16/32", self.bits_per_pixel)));
+            return Err(DecodeError::Invalid(format!(
+                "bits-per-pixel {} not 8/16/32",
+                self.bits_per_pixel
+            )));
         }
         if self.depth == 0 || self.depth > self.bits_per_pixel {
-            return Err(DecodeError::Invalid(format!("depth {} invalid for {} bpp", self.depth, self.bits_per_pixel)));
+            return Err(DecodeError::Invalid(format!(
+                "depth {} invalid for {} bpp",
+                self.depth, self.bits_per_pixel
+            )));
         }
         Ok(())
     }
@@ -298,7 +308,17 @@ impl ServerInit {
         let width = r.u16()?;
         let height = r.u16()?;
         let pixel_format = PixelFormat::read(&mut r)?;
-        let name = r.len_prefixed(limits.max_name_len, "desktop name")?.to_vec();
-        Ok((ServerInit { width, height, pixel_format, name }, r.consumed()))
+        let name = r
+            .len_prefixed(limits.max_name_len, "desktop name")?
+            .to_vec();
+        Ok((
+            ServerInit {
+                width,
+                height,
+                pixel_format,
+                name,
+            },
+            r.consumed(),
+        ))
     }
 }

@@ -153,12 +153,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // `query-status` is authoritative for run state; HMP `info status` and
         // `query-mice` agree, and a guest left paused reports `running: false`
         // while still answering every command.
-        let status = probe
-            .client()
-            .execute("query-status", None)
-            .await?
-            ;
-        let running = status.get("running").and_then(|v| v.as_bool()).unwrap_or(false);
+        let status = probe.client().execute("query-status", None).await?;
+        let running = status
+            .get("running")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         if !running {
             return Err(format!("guest is not running: {status}").into());
         }
@@ -167,12 +166,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let anim = tokio::spawn(animate(probe.client().clone(), Arc::clone(&stop)));
         let mut hashes: Vec<u64> = Vec::new();
         for _ in 0..6 {
-            hashes.push(probe.capture_jpeg().await?.jpeg.iter().map(|b| *b as u64).sum());
+            hashes.push(
+                probe
+                    .capture_jpeg()
+                    .await?
+                    .jpeg
+                    .iter()
+                    .map(|b| *b as u64)
+                    .sum(),
+            );
             tokio::time::sleep(Duration::from_millis(400)).await;
         }
         stop.store(true, Ordering::Relaxed);
         anim.abort();
-        let distinct = hashes.iter().collect::<std::collections::BTreeSet<_>>().len();
+        let distinct = hashes
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
         if distinct < 2 {
             return Err(format!(
                 "guest framebuffer did not change under input ({distinct} distinct \
@@ -200,7 +210,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::time::sleep(WARMUP).await;
 
         let started = Instant::now();
-        let mut stats = Stats { frames: 0, bytes: 0, elapsed: MEASURE, first_frame: None };
+        let mut stats = Stats {
+            frames: 0,
+            bytes: 0,
+            elapsed: MEASURE,
+            first_frame: None,
+        };
 
         while started.elapsed() < MEASURE {
             // A frame loop like the ones actually in the servers: wait for real
@@ -244,7 +259,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tokio::time::sleep(WARMUP).await;
     let started = Instant::now();
-    let mut stats = Stats { frames: 0, bytes: 0, elapsed: MEASURE, first_frame: None };
+    let mut stats = Stats {
+        frames: 0,
+        bytes: 0,
+        elapsed: MEASURE,
+        first_frame: None,
+    };
     while started.elapsed() < MEASURE {
         // One screendump at a time, as the real capture loop does.
         match backend.capture_jpeg().await {

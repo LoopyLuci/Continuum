@@ -142,11 +142,7 @@ impl ChangedRegion {
     /// The same rectangle moved to a new origin, for tests that need to describe
     /// a sub-rectangle of a frame.
     pub fn with_origin(&self, x: u16, y: u16) -> ChangedRegion {
-        ChangedRegion {
-            x,
-            y,
-            ..*self
-        }
+        ChangedRegion { x, y, ..*self }
     }
 
     fn to_rect(self, encoding: i32) -> Rect {
@@ -571,7 +567,7 @@ impl Framebuffer {
         // than enough to be unambiguous on a frame that is not uniform.
         let prefix = width.min(16) * Self::BYTES_PER_PIXEL;
 
-let mut candidate = None;
+        let mut candidate = None;
         // dy == 0 is a horizontal scroll and must be in the search; only the
         // do-nothing offset is excluded.
         'search: for dy in 0..height {
@@ -713,7 +709,12 @@ let mut candidate = None;
     }
 
     /// Raw `PIXEL` payload for `region`, converted to `format`.
-    pub fn write_raw_payload(&self, out: &mut Vec<u8>, region: &ChangedRegion, format: &PixelFormat) {
+    pub fn write_raw_payload(
+        &self,
+        out: &mut Vec<u8>,
+        region: &ChangedRegion,
+        format: &PixelFormat,
+    ) {
         let (x, y, w, h) = region.bounds();
         let stride = self.stride();
         out.reserve(region.pixel_count() as usize * format.bytes_per_pixel());
@@ -753,7 +754,12 @@ let mut candidate = None;
     /// screen. The sub-rectangle scan finds maximal horizontal runs of differing
     /// pixels, which is the textbook O(area) version. It stays correct anywhere,
     /// and RRE is only chosen for regions that are mostly one colour.
-    pub fn write_rre_payload(&self, out: &mut Vec<u8>, region: &ChangedRegion, format: &PixelFormat) {
+    pub fn write_rre_payload(
+        &self,
+        out: &mut Vec<u8>,
+        region: &ChangedRegion,
+        format: &PixelFormat,
+    ) {
         let (x, y, w, h) = region.bounds();
         let stride = self.stride();
         let background = pixel_at(&self.pixels, stride, x, y);
@@ -811,7 +817,12 @@ let mut candidate = None;
     /// The mixed sub-encodings (`AnySubrects`, `SubrectsColoured`) are not
     /// emitted: a partly-flat tile falls back to Raw, which is correct and only
     /// costs bandwidth on tiles that are half flat.
-    pub fn write_hextile_payload(&self, out: &mut Vec<u8>, region: &ChangedRegion, format: &PixelFormat) {
+    pub fn write_hextile_payload(
+        &self,
+        out: &mut Vec<u8>,
+        region: &ChangedRegion,
+        format: &PixelFormat,
+    ) {
         let (x, y, w, h) = region.bounds();
         let tile = MAX_HEXTILE_TILE as u16;
         let bytes_per_pixel = format.bytes_per_pixel();
@@ -842,7 +853,8 @@ let mut candidate = None;
                     carried = Some(colour);
                 } else {
                     out.push(hextile::RAW);
-                    let mut pixels = Vec::with_capacity(cols as usize * rows as usize * bytes_per_pixel);
+                    let mut pixels =
+                        Vec::with_capacity(cols as usize * rows as usize * bytes_per_pixel);
                     self.write_raw_payload(&mut pixels, &tile_region, format);
                     out.extend_from_slice(&pixels);
                     carried = None;
@@ -890,7 +902,12 @@ let mut candidate = None;
     /// real change to `ClientState` and worth doing deliberately, not as a side
     /// effect of removing a duplicate. Until then this stays Continuum's, and
     /// stays validated against real QEMU-captured Tight fixtures.
-    pub fn write_tight_payload(&self, out: &mut Vec<u8>, region: &ChangedRegion, format: &PixelFormat) {
+    pub fn write_tight_payload(
+        &self,
+        out: &mut Vec<u8>,
+        region: &ChangedRegion,
+        format: &PixelFormat,
+    ) {
         const CONTROL: u8 = 0x01;
 
         let mut raw = Vec::with_capacity(region.pixel_count() as usize * format.bytes_per_pixel());
@@ -1031,7 +1048,10 @@ fn merge_regions(regions: &mut Vec<ChangedRegion>) {
 }
 
 fn overlaps(a: ChangedRegion, b: ChangedRegion) -> bool {
-    u32::from(a.x) < b.right() && u32::from(b.x) < a.right() && u32::from(a.y) < b.bottom() && u32::from(b.y) < a.bottom()
+    u32::from(a.x) < b.right()
+        && u32::from(b.x) < a.right()
+        && u32::from(a.y) < b.bottom()
+        && u32::from(b.y) < a.bottom()
 }
 
 fn union(a: ChangedRegion, b: ChangedRegion) -> ChangedRegion {
@@ -1189,7 +1209,14 @@ mod tests {
         }
         let blank = Framebuffer::new(source.width(), source.height());
         for region in blank.exposed_by_scroll(dx, dy) {
-            paint(&mut out, region.x, region.y, region.width, region.height, exposed);
+            paint(
+                &mut out,
+                region.x,
+                region.y,
+                region.width,
+                region.height,
+                exposed,
+            );
         }
         out
     }
@@ -1200,7 +1227,10 @@ mod tests {
     fn identical_frames_have_no_damage() {
         let a = solid(64, 48, [1, 2, 3, 255]);
         let b = a.clone();
-        assert!(a.damage(&b).is_empty(), "an unchanged frame must cost nothing");
+        assert!(
+            a.damage(&b).is_empty(),
+            "an unchanged frame must cost nothing"
+        );
     }
 
     #[test]
@@ -1340,7 +1370,10 @@ mod tests {
     fn a_scroll_is_detected() {
         let previous = structured(64, 48);
         let scrolled = scrolled(&previous, 0, 5, [7, 7, 7, 255]);
-        assert_eq!(previous.detect_scroll(&scrolled), Some(Scroll { dx: 0, dy: 5 }));
+        assert_eq!(
+            previous.detect_scroll(&scrolled),
+            Some(Scroll { dx: 0, dy: 5 })
+        );
     }
 
     #[test]
@@ -1390,10 +1423,16 @@ mod tests {
             let previous = structured(64, 48);
             let current = scrolled(&previous, dx, dy, [7, 7, 7, 255]);
             let mut client = previous.clone();
-            assert!(client.scroll(dx, dy), "scroll({dx}, {dy}) should be accepted");
+            assert!(
+                client.scroll(dx, dy),
+                "scroll({dx}, {dy}) should be accepted"
+            );
             let exposed = client.exposed_by_scroll(dx, dy);
             client.apply(&current, &exposed);
-            assert_eq!(client, current, "scroll({dx}, {dy}) did not reproduce the frame");
+            assert_eq!(
+                client, current,
+                "scroll({dx}, {dy}) did not reproduce the frame"
+            );
         }
     }
 
@@ -1404,7 +1443,10 @@ mod tests {
         assert!(!fb.scroll(-1, 0), "a negative source cannot be a CopyRect");
         assert!(!fb.scroll(0, -1));
         assert!(!fb.scroll(0, 0), "a zero shift is not a scroll");
-        assert!(!fb.scroll(32, 0), "a shift of the whole width copies nothing");
+        assert!(
+            !fb.scroll(32, 0),
+            "a shift of the whole width copies nothing"
+        );
         assert!(!fb.scroll(0, 16));
         assert_eq!(fb, original, "a rejected scroll must not move anything");
     }
@@ -1482,14 +1524,20 @@ mod tests {
             width: 16,
             height: 16,
         };
-        assert!(hextile_aligned(&edge, 1920, 1080), "clipped by the edge is allowed");
+        assert!(
+            hextile_aligned(&edge, 1920, 1080),
+            "clipped by the edge is allowed"
+        );
         let clipped = ChangedRegion {
             x: 1918,
             y: 1078,
             width: 2,
             height: 2,
         };
-        assert!(hextile_aligned(&clipped, 1920, 1080), "clipped by the edge is allowed");
+        assert!(
+            hextile_aligned(&clipped, 1920, 1080),
+            "clipped by the edge is allowed"
+        );
         assert!(!hextile_aligned(&interior, 1910, 1070));
     }
 
@@ -1507,10 +1555,13 @@ mod tests {
             "the first non-raw tile must state its background"
         );
         assert_eq!(&out[1..5], &[0x10, 0x20, 0x30, 0xff]);
-        assert!(out[5..].iter().all(|b| *b == 0), "later tiles carry the background over");
+        assert!(
+            out[5..].iter().all(|b| *b == 0),
+            "later tiles carry the background over"
+        );
     }
 
-#[test]
+    #[test]
     fn hextile_restates_the_background_after_a_raw_tile() {
         let mut fb = solid(64, 64, [0x10, 0x20, 0x30, 0xff]);
         // One flat tile, then a non-flat one, then flat again: the third must
@@ -1555,7 +1606,11 @@ mod tests {
         assert_eq!(out[6], hextile::BACKGROUND_SPECIFIED);
         assert_eq!(&out[7..11], &[0x99, 0x88, 0x77, 0xff]);
         assert_eq!(out[11], 0);
-        assert_eq!(out.len(), 12, "two stated backgrounds and two inherited tiles");
+        assert_eq!(
+            out.len(),
+            12,
+            "two stated backgrounds and two inherited tiles"
+        );
     }
 
     #[test]
@@ -1584,8 +1639,7 @@ mod tests {
                         for col in 0..16u16 {
                             let at = (tile_y + row) as usize * canvas.stride()
                                 + (tile_x + col) as usize * 4;
-                            canvas.pixels[at..at + 4]
-                                .copy_from_slice(&out[cursor..cursor + 4]);
+                            canvas.pixels[at..at + 4].copy_from_slice(&out[cursor..cursor + 4]);
                             cursor += 4;
                         }
                     }
@@ -1595,7 +1649,11 @@ mod tests {
                         background.copy_from_slice(&out[cursor..cursor + 4]);
                         cursor += 4;
                     }
-                    assert_eq!(mask & hextile::ANY_SUBRECTS, 0, "no sub-rectangles were written");
+                    assert_eq!(
+                        mask & hextile::ANY_SUBRECTS,
+                        0,
+                        "no sub-rectangles were written"
+                    );
                     for row in 0..16u16 {
                         for col in 0..16u16 {
                             let at = (tile_y + row) as usize * canvas.stride()
@@ -1620,7 +1678,11 @@ mod tests {
         // Four bytes of count, four of background: 4096 pixels in eight bytes.
         assert_eq!(out.len(), 8);
         assert_eq!(&out[..4], &[0, 0, 0, 0]);
-        assert_eq!(&out[4..], &[0xaa, 0xbb, 0xcc, 0xff], "the alpha is carried through");
+        assert_eq!(
+            &out[4..],
+            &[0xaa, 0xbb, 0xcc, 0xff],
+            "the alpha is carried through"
+        );
     }
 
     #[test]
@@ -1633,7 +1695,11 @@ mod tests {
         fb.write_rre_payload(&mut out, &full_frame(8, 8), &PixelFormat::BGRX32);
         let count = u32::from_be_bytes(out[..4].try_into().unwrap()) as usize;
         assert_eq!(count, 8, "one sub-rectangle per row of the right half");
-        assert_eq!(out.len(), 8 + count * 12, "each sub-rectangle is 4 u16 plus a pixel");
+        assert_eq!(
+            out.len(),
+            8 + count * 12,
+            "each sub-rectangle is 4 u16 plus a pixel"
+        );
 
         let background = [out[4], out[5], out[6], out[7]];
         let mut canvas = vec![background; 8 * 8];
@@ -1650,7 +1716,7 @@ mod tests {
                 }
             }
         }
-let expected: Vec<[u8; 4]> = (0..8)
+        let expected: Vec<[u8; 4]> = (0..8)
             .flat_map(|_row| {
                 (0..8).map(move |col| {
                     if col < 4 {
@@ -1661,7 +1727,10 @@ let expected: Vec<[u8; 4]> = (0..8)
                 })
             })
             .collect();
-        assert_eq!(canvas, expected, "RRE sub-rectangles must rebuild the region");
+        assert_eq!(
+            canvas, expected,
+            "RRE sub-rectangles must rebuild the region"
+        );
     }
 
     #[test]
@@ -1676,7 +1745,11 @@ let expected: Vec<[u8; 4]> = (0..8)
         fb.write_rre_payload(&mut out, &full_frame(4, 4), &PixelFormat::BGRX32);
         let count = u32::from_be_bytes(out[..4].try_into().unwrap()) as usize;
         assert_eq!(count, 1);
-        assert_eq!(&out[8..12], &[255, 0, 0, 255], "the colour, which comes first");
+        assert_eq!(
+            &out[8..12],
+            &[255, 0, 0, 255],
+            "the colour, which comes first"
+        );
         assert_eq!(&out[12..14], &[0, 3], "x=3");
         assert_eq!(&out[14..16], &[0, 1], "y=1");
         assert_eq!(&out[16..18], &[0, 1], "w=1");
@@ -1691,8 +1764,7 @@ let expected: Vec<[u8; 4]> = (0..8)
         let mut out = Vec::new();
         fb.write_tight_payload(&mut out, &full_frame(64, 64), &PixelFormat::BGRX32);
         assert_eq!(
-            out[0],
-            0x01,
+            out[0], 0x01,
             "BasicCompression, stream 0, no filter-id byte, reset stream 0"
         );
     }
@@ -1797,8 +1869,14 @@ let expected: Vec<[u8; 4]> = (0..8)
         };
         let pieces = split_width(&wide, MAX_TIGHT_RECT_WIDTH);
         assert_eq!(pieces.len(), 3);
-        assert!(pieces.iter().all(|p| u32::from(p.width) <= MAX_TIGHT_RECT_WIDTH));
-        assert_eq!(total_area(&pieces), total_area(&[wide]), "splitting loses no pixels");
+        assert!(pieces
+            .iter()
+            .all(|p| u32::from(p.width) <= MAX_TIGHT_RECT_WIDTH));
+        assert_eq!(
+            total_area(&pieces),
+            total_area(&[wide]),
+            "splitting loses no pixels"
+        );
         assert_eq!(pieces[0].width, 2048);
         assert_eq!(pieces[1].x, 2048);
         assert_eq!(pieces[2].width, 5000 - 4096);
@@ -1866,14 +1944,25 @@ let expected: Vec<[u8; 4]> = (0..8)
     fn encoding_choice_prefers_compression_only_when_it_pays() {
         let all = EncodingPreferences::new(&[0, 1, 2, 5, 7]);
         assert_eq!(all.choose(1000, false), Encoding::Tight);
-        assert_eq!(all.choose(1000, true), Encoding::Rre, "solid regions are cheaper as RRE");
-        assert_eq!(all.choose(16, false), Encoding::Raw, "zlib overhead is not worth 16 pixels");
+        assert_eq!(
+            all.choose(1000, true),
+            Encoding::Rre,
+            "solid regions are cheaper as RRE"
+        );
+        assert_eq!(
+            all.choose(16, false),
+            Encoding::Raw,
+            "zlib overhead is not worth 16 pixels"
+        );
 
         let no_tight = EncodingPreferences::new(&[0, 5]);
         assert_eq!(no_tight.choose(1000, false), Encoding::Hextile);
         assert_eq!(no_tight.choose(64, false), Encoding::Raw);
 
-        assert_eq!(EncodingPreferences::new(&[]).choose(10_000, false), Encoding::Raw);
+        assert_eq!(
+            EncodingPreferences::new(&[]).choose(10_000, false),
+            Encoding::Raw
+        );
     }
 
     #[test]
@@ -1882,8 +1971,16 @@ let expected: Vec<[u8; 4]> = (0..8)
         // rectangle's header as its data and desynchronise the stream.
         let fb = solid(16, 16, [7, 7, 7, 255]);
         let mut out = Vec::new();
-        fb.write_rect(&mut out, &full_frame(16, 16), Encoding::Unsupported(16), &PixelFormat::BGRX32);
-        assert_eq!(i32::from_be_bytes(out[8..12].try_into().unwrap()), ENCODING_RAW);
+        fb.write_rect(
+            &mut out,
+            &full_frame(16, 16),
+            Encoding::Unsupported(16),
+            &PixelFormat::BGRX32,
+        );
+        assert_eq!(
+            i32::from_be_bytes(out[8..12].try_into().unwrap()),
+            ENCODING_RAW
+        );
         assert_eq!(out.len(), 12 + 16 * 16 * 4);
     }
 
@@ -1902,21 +1999,35 @@ let expected: Vec<[u8; 4]> = (0..8)
             },
         );
         assert_eq!(out.len(), 16);
-        assert_eq!(i32::from_be_bytes(out[8..12].try_into().unwrap()), ENCODING_COPY_RECT);
-        assert_eq!(&out[12..], &[0, 0, 0, 5], "the source coordinate follows the header");
+        assert_eq!(
+            i32::from_be_bytes(out[8..12].try_into().unwrap()),
+            ENCODING_COPY_RECT
+        );
+        assert_eq!(
+            &out[12..],
+            &[0, 0, 0, 5],
+            "the source coordinate follows the header"
+        );
 
         let mut size = Vec::new();
         write_desktop_size(&mut size, 800, 600);
         assert_eq!(size.len(), 12);
-        assert_eq!(i32::from_be_bytes(size[8..12].try_into().unwrap()), ENCODING_DESKTOP_SIZE);
-        assert_eq!(&size[..8], &[0, 0, 0, 0, 0x03, 0x20, 0x02, 0x58], "x, y, width, height");
+        assert_eq!(
+            i32::from_be_bytes(size[8..12].try_into().unwrap()),
+            ENCODING_DESKTOP_SIZE
+        );
+        assert_eq!(
+            &size[..8],
+            &[0, 0, 0, 0, 0x03, 0x20, 0x02, 0x58],
+            "x, y, width, height"
+        );
     }
 
     #[test]
     fn from_bgra32_rejects_a_length_that_lies_about_the_geometry() {
         assert!(Framebuffer::from_bgra32(4, 4, vec![0u8; 64]).is_ok());
         assert!(
-           Framebuffer::from_bgra32(4, 4, vec![0u8; 63]).is_err(),
+            Framebuffer::from_bgra32(4, 4, vec![0u8; 63]).is_err(),
             "a short buffer would make every row read out of bounds"
         );
         assert!(Framebuffer::from_bgra32(4, 4, vec![0u8; 65]).is_err());
@@ -1937,9 +2048,24 @@ let expected: Vec<[u8; 4]> = (0..8)
     #[test]
     fn regions_outside_the_framebuffer_are_rejected() {
         let fb = solid(16, 16, [0, 0, 0, 255]);
-        assert!(!fb.contains(&ChangedRegion { x: 15, y: 0, width: 2, height: 1 }));
-        assert!(!fb.contains(&ChangedRegion { x: 0, y: 0, width: 0, height: 1 }));
-        assert!(fb.contains(&ChangedRegion { x: 15, y: 15, width: 1, height: 1 }));
+        assert!(!fb.contains(&ChangedRegion {
+            x: 15,
+            y: 0,
+            width: 2,
+            height: 1
+        }));
+        assert!(!fb.contains(&ChangedRegion {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 1
+        }));
+        assert!(fb.contains(&ChangedRegion {
+            x: 15,
+            y: 15,
+            width: 1,
+            height: 1
+        }));
     }
 
     #[test]
@@ -1949,7 +2075,12 @@ let expected: Vec<[u8; 4]> = (0..8)
         assert_eq!(fb.solid_colour(&full_frame(8, 8)), [1, 2, 3, 255]);
         paint(&mut fb, 7, 7, 1, 1, [4, 5, 6, 255]);
         assert!(!fb.is_solid(&full_frame(8, 8)), "the far corner counts");
-        assert!(fb.is_solid(&ChangedRegion { x: 0, y: 0, width: 7, height: 8 }));
+        assert!(fb.is_solid(&ChangedRegion {
+            x: 0,
+            y: 0,
+            width: 7,
+            height: 8
+        }));
     }
 
     #[test]
@@ -1962,23 +2093,26 @@ let expected: Vec<[u8; 4]> = (0..8)
         };
         assert!(covers_most_of(&region, 1_000_000), "100% covers most of it");
         assert!(!covers_most_of(&region, 10_000_000), "1% does not");
-        assert!(!covers_most_of(&region, 0), "an empty frame is not a scroll");
+        assert!(
+            !covers_most_of(&region, 0),
+            "an empty frame is not a scroll"
+        );
     }
 
     /// Read a Tight compact length, returning the value and the bytes consumed.
-///
-/// The discriminator is the *second* byte's high bit, not the first: the first
-/// byte of a two-byte form and of a three-byte form are both `1xxxxxxx`.
-fn read_compact_length(bytes: &[u8]) -> (usize, usize) {
-    let first = bytes[0];
-    if first & 0x80 == 0 {
-        return (first as usize, 1);
+    ///
+    /// The discriminator is the *second* byte's high bit, not the first: the first
+    /// byte of a two-byte form and of a three-byte form are both `1xxxxxxx`.
+    fn read_compact_length(bytes: &[u8]) -> (usize, usize) {
+        let first = bytes[0];
+        if first & 0x80 == 0 {
+            return (first as usize, 1);
+        }
+        let low = (first as usize & 0x7F) | ((bytes[1] as usize & 0x7F) << 7);
+        if bytes[1] & 0x80 == 0 {
+            (low, 2)
+        } else {
+            (low | ((bytes[2] as usize) << 14), 3)
+        }
     }
-    let low = (first as usize & 0x7F) | ((bytes[1] as usize & 0x7F) << 7);
-    if bytes[1] & 0x80 == 0 {
-        (low, 2)
-    } else {
-        (low | ((bytes[2] as usize) << 14), 3)
-    }
-}
 }

@@ -78,8 +78,7 @@ impl Discovery {
         )
         .map_err(|e| continuum_core::ContinuumError::Internal(e.to_string()))?;
 
-        let _receiver = self
-            .daemon
+        self.daemon
             .register(service_info)
             .map_err(|e| continuum_core::ContinuumError::Internal(e.to_string()))?;
 
@@ -105,7 +104,8 @@ impl Discovery {
                             .iter()
                             .filter_map(|p| {
                                 let key = p.key().to_string();
-                                let val = p.val().map(|v| String::from_utf8_lossy(v).to_string())?;
+                                let val =
+                                    p.val().map(|v| String::from_utf8_lossy(v).to_string())?;
                                 Some((key, val))
                             })
                             .collect();

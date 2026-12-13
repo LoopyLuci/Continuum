@@ -61,7 +61,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use continuum_core::input::{InputAction, InputInjector, ModifierKeys, MouseButton, RemoteInputEvent};
+use continuum_core::input::{
+    InputAction, InputInjector, ModifierKeys, MouseButton, RemoteInputEvent,
+};
 use continuum_core::{ContinuumError, ContinuumResult};
 
 use crate::qmp::QmpClient;
@@ -221,7 +223,9 @@ impl std::fmt::Display for UnsupportedKey {
             None => write!(
                 f,
                 "unknown key {:?}: {}. Send a single character, or one of {:?}.",
-                self.input, self.reason, control_key_names()
+                self.input,
+                self.reason,
+                control_key_names()
             ),
         }
     }
@@ -539,10 +543,16 @@ impl QmpInputInjector {
             // carried by the axis name and the value stays a magnitude.
             // Folding the sign into the value too would scroll the wrong way
             // on the guests that already read the axis as the direction.
-            events.push(wheel_event(if dy > 0 { "up" } else { "down" }, dy.unsigned_abs()));
+            events.push(wheel_event(
+                if dy > 0 { "up" } else { "down" },
+                dy.unsigned_abs(),
+            ));
         }
         if dx != 0 {
-            events.push(wheel_event(if dx > 0 { "right" } else { "left" }, dx.unsigned_abs()));
+            events.push(wheel_event(
+                if dx > 0 { "right" } else { "left" },
+                dx.unsigned_abs(),
+            ));
         }
         if events.is_empty() {
             return Ok(());
@@ -574,8 +584,14 @@ impl QmpInputInjector {
                 self.button(button, true).await?;
                 self.button(button, false).await
             }
-            InputAction::MouseDown => self.button(event.button.unwrap_or(MouseButton::Left), true).await,
-            InputAction::MouseUp => self.button(event.button.unwrap_or(MouseButton::Left), false).await,
+            InputAction::MouseDown => {
+                self.button(event.button.unwrap_or(MouseButton::Left), true)
+                    .await
+            }
+            InputAction::MouseUp => {
+                self.button(event.button.unwrap_or(MouseButton::Left), false)
+                    .await
+            }
             InputAction::MouseScroll => {
                 self.scroll(
                     event.scroll_x.unwrap_or(0.0) as i32,
@@ -607,10 +623,7 @@ impl QmpInputInjector {
     }
 
     fn qmp_err(&self, what: &str, e: crate::qmp::QmpError) -> ContinuumError {
-        ContinuumError::Input(format!(
-            "QMP {what} failed for VM {}: {e}",
-            self.vm_name
-        ))
+        ContinuumError::Input(format!("QMP {what} failed for VM {}: {e}", self.vm_name))
     }
 }
 
@@ -666,11 +679,14 @@ pub async fn connect(
     qmp_addr: SocketAddr,
     tablet_device: Option<String>,
 ) -> ContinuumResult<QmpInputInjector> {
-    let client =
-        QmpClient::connect(qmp_addr).await.map_err(|e| {
-            ContinuumError::Input(format!("QMP connect to {qmp_addr} failed: {e}"))
-        })?;
-    Ok(QmpInputInjector::new(vm_name, Arc::new(client), tablet_device))
+    let client = QmpClient::connect(qmp_addr)
+        .await
+        .map_err(|e| ContinuumError::Input(format!("QMP connect to {qmp_addr} failed: {e}")))?;
+    Ok(QmpInputInjector::new(
+        vm_name,
+        Arc::new(client),
+        tablet_device,
+    ))
 }
 
 /// Convert a `continuum-core` event into the wire event the QUIC intent stream
@@ -892,8 +908,19 @@ mod tests {
     fn test_control_key_names_are_complete() {
         let names = control_key_names();
         for expected in [
-            "ret", "enter", "tab", "esc", "escape", "backspace", "up", "down", "left", "right",
-            "home", "end", "delete",
+            "ret",
+            "enter",
+            "tab",
+            "esc",
+            "escape",
+            "backspace",
+            "up",
+            "down",
+            "left",
+            "right",
+            "home",
+            "end",
+            "delete",
         ] {
             assert!(names.contains(&expected), "missing {expected}");
         }

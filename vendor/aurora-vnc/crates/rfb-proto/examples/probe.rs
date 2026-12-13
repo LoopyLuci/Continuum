@@ -14,7 +14,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let addr = args.next().ok_or("usage: probe HOST:PORT [PASSWORD]")?;
     let password = args.next().map(String::into_bytes);
-    let mut cfg = ClientConfig { security: vec![SecurityType::None], ..Default::default() };
+    let mut cfg = ClientConfig {
+        security: vec![SecurityType::None],
+        ..Default::default()
+    };
     if password.is_some() {
         cfg.security.insert(0, SecurityType::VncAuth);
         cfg.password = password;

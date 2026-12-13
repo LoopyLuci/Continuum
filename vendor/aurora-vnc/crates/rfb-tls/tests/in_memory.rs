@@ -34,10 +34,17 @@ fn rfb_server() -> ServerHandshake {
         pixel_format: PixelFormat::RGBX8888_LE,
         name: DESKTOP.to_vec(),
     });
-    cfg.vnc_auth = Some(VncAuthConfig { password: VNC_PASSWORD.to_vec(), challenge: *b"fedcba9876543210" });
+    cfg.vnc_auth = Some(VncAuthConfig {
+        password: VNC_PASSWORD.to_vec(),
+        challenge: *b"fedcba9876543210",
+    });
     let v = cfg.vencrypt.as_mut().unwrap();
     v.plain_auth = true;
-    v.subtypes = vec![VeNCryptSubtype::X509Vnc, VeNCryptSubtype::X509Plain, VeNCryptSubtype::X509None];
+    v.subtypes = vec![
+        VeNCryptSubtype::X509Vnc,
+        VeNCryptSubtype::X509Plain,
+        VeNCryptSubtype::X509None,
+    ];
     ServerHandshake::new(cfg)
 }
 
@@ -94,7 +101,11 @@ enum Fail {
 
 impl<H: Hs> End<H> {
     /// Moves `hs` output onto the wire, starting TLS when asked.
-    fn flush(&mut self, wire: &mut Vec<u8>, start_tls: &dyn Fn() -> TlsSession) -> Result<(), Fail> {
+    fn flush(
+        &mut self,
+        wire: &mut Vec<u8>,
+        start_tls: &dyn Fn() -> TlsSession,
+    ) -> Result<(), Fail> {
         let out = self.hs.take_output();
         match &mut self.tls {
             Some(t) => t.send(&out).map_err(Fail::Tls)?,
@@ -136,12 +147,22 @@ fn run(
     server_name: &str,
     chunk: usize,
 ) -> Result<Outcome, (Fail, Vec<u8>)> {
-    let mut c = End { hs: client, tls: None, inbuf: Vec::new() };
-    let mut s = End { hs: rfb_server(), tls: None, inbuf: Vec::new() };
+    let mut c = End {
+        hs: client,
+        tls: None,
+        inbuf: Vec::new(),
+    };
+    let mut s = End {
+        hs: rfb_server(),
+        tls: None,
+        inbuf: Vec::new(),
+    };
     let (mut to_c, mut to_s, mut wire) = (Vec::new(), Vec::new(), Vec::new());
     for _ in 0..100_000 {
         let step = (|| {
-            c.flush(&mut to_s, &|| TlsSession::client(client_tls.clone(), server_name).unwrap())?;
+            c.flush(&mut to_s, &|| {
+                TlsSession::client(client_tls.clone(), server_name).unwrap()
+            })?;
             s.flush(&mut to_c, &|| TlsSession::server(tls_server()).unwrap())?;
             if let Some(creds) = s.hs.plain_credentials() {
                 let ok = creds.matches(b"alice", PASSWORD);
@@ -184,7 +205,10 @@ fn assert_tls13(o: &Outcome) {
     assert_eq!(si.protocol, ProtocolVersion::TLSv1_3);
     assert_eq!(ci.cipher_suite, si.cipher_suite);
     assert_eq!(ci.peer_certificate_sha256, Some(cert().sha256));
-    assert!(!contains(&o.wire, DESKTOP), "ServerInit must only travel encrypted");
+    assert!(
+        !contains(&o.wire, DESKTOP),
+        "ServerInit must only travel encrypted"
+    );
 }
 
 #[test]
@@ -195,30 +219,56 @@ fn x509_plain_over_real_tls13_at_every_chunk_size() {
             password: Some(PASSWORD.to_vec()),
             ..ClientConfig::encrypted()
         };
-        let o = run(ClientHandshake::new(cfg), pinned(), "localhost", chunk).unwrap_or_else(|e| panic!("{e:?}"));
+        let o = run(ClientHandshake::new(cfg), pinned(), "localhost", chunk)
+            .unwrap_or_else(|e| panic!("{e:?}"));
         assert_tls13(&o);
-        assert_eq!(o.client.vencrypt_subtype(), Some(VeNCryptSubtype::X509Plain));
-        assert_eq!(o.server.vencrypt_subtype(), Some(VeNCryptSubtype::X509Plain));
+        assert_eq!(
+            o.client.vencrypt_subtype(),
+            Some(VeNCryptSubtype::X509Plain)
+        );
+        assert_eq!(
+            o.server.vencrypt_subtype(),
+            Some(VeNCryptSubtype::X509Plain)
+        );
         assert_eq!(o.client.server_init().unwrap().name, DESKTOP);
-        assert!(!contains(&o.wire, PASSWORD), "password crossed the wire in the clear");
-        assert!(!contains(&o.wire, b"alice"), "username crossed the wire in the clear");
+        assert!(
+            !contains(&o.wire, PASSWORD),
+            "password crossed the wire in the clear"
+        );
+        assert!(
+            !contains(&o.wire, b"alice"),
+            "username crossed the wire in the clear"
+        );
     }
 }
 
 #[test]
 fn x509_vnc_over_real_tls13_at_every_chunk_size() {
     for chunk in [1, 5, 1500, 1 << 20] {
-        let cfg = ClientConfig { password: Some(VNC_PASSWORD.to_vec()), ..ClientConfig::encrypted() };
-        let o = run(ClientHandshake::new(cfg), pinned(), "localhost", chunk).unwrap_or_else(|e| panic!("{e:?}"));
+        let cfg = ClientConfig {
+            password: Some(VNC_PASSWORD.to_vec()),
+            ..ClientConfig::encrypted()
+        };
+        let o = run(ClientHandshake::new(cfg), pinned(), "localhost", chunk)
+            .unwrap_or_else(|e| panic!("{e:?}"));
         assert_tls13(&o);
         assert_eq!(o.server.vencrypt_subtype(), Some(VeNCryptSubtype::X509Vnc));
-        assert!(!contains(&o.wire, b"fedcba9876543210"), "challenge must be encrypted");
+        assert!(
+            !contains(&o.wire, b"fedcba9876543210"),
+            "challenge must be encrypted"
+        );
     }
 }
 
 #[test]
 fn x509_none_over_real_tls13() {
-    let o = run(ClientHandshake::new(ClientConfig::encrypted()), pinned(), "localhost", 4096).unwrap();
+    let o = run(
+        ClientHandshake::new(ClientConfig::encrypted()),
+        pinned(),
+        "localhost",
+        4096,
+    )
+    .unwrap();
     assert_tls13(&o);
     assert_eq!(o.client.vencrypt_subtype(), Some(VeNCryptSubtype::X509None));
 }
@@ -232,25 +282,48 @@ fn wrong_plain_password_is_rejected_inside_tls() {
     };
     match run(ClientHandshake::new(cfg), pinned(), "localhost", 4096) {
         Err((Fail::Rfb(HandshakeError::AuthFailed(None)), _)) => {}
-        other => panic!("expected server-side AuthFailed, got {:?}", other.err().map(|e| e.0)),
+        other => panic!(
+            "expected server-side AuthFailed, got {:?}",
+            other.err().map(|e| e.0)
+        ),
     }
 }
 
 #[test]
 fn ca_verification_accepts_matching_name() {
-    let ca = client_config(ServerVerification::CaPem(cert().cert_pem.clone().into_bytes())).unwrap();
+    let ca = client_config(ServerVerification::CaPem(
+        cert().cert_pem.clone().into_bytes(),
+    ))
+    .unwrap();
     for name in ["localhost", "127.0.0.1"] {
-        let o = run(ClientHandshake::new(ClientConfig::encrypted()), ca.clone(), name, 4096).unwrap();
+        let o = run(
+            ClientHandshake::new(ClientConfig::encrypted()),
+            ca.clone(),
+            name,
+            4096,
+        )
+        .unwrap();
         assert_tls13(&o);
     }
 }
 
 #[test]
 fn ca_verification_rejects_wrong_name() {
-    let ca = client_config(ServerVerification::CaPem(cert().cert_pem.clone().into_bytes())).unwrap();
-    match run(ClientHandshake::new(ClientConfig::encrypted()), ca, "evil.example", 4096) {
+    let ca = client_config(ServerVerification::CaPem(
+        cert().cert_pem.clone().into_bytes(),
+    ))
+    .unwrap();
+    match run(
+        ClientHandshake::new(ClientConfig::encrypted()),
+        ca,
+        "evil.example",
+        4096,
+    ) {
         Err((Fail::Tls(TlsError::Tls(rustls::Error::InvalidCertificate(_))), _)) => {}
-        other => panic!("expected certificate rejection, got {:?}", other.err().map(|e| e.0)),
+        other => panic!(
+            "expected certificate rejection, got {:?}",
+            other.err().map(|e| e.0)
+        ),
     }
 }
 
@@ -277,15 +350,29 @@ fn unknown_ca_is_rejected() {
     let other = SelfSigned::generate(&["localhost"]).unwrap();
     let ca = client_config(ServerVerification::CaPem(other.cert_pem.into_bytes())).unwrap();
     assert!(matches!(
-        run(ClientHandshake::new(ClientConfig::encrypted()), ca, "localhost", 4096),
-        Err((Fail::Tls(TlsError::Tls(rustls::Error::InvalidCertificate(_))), _))
+        run(
+            ClientHandshake::new(ClientConfig::encrypted()),
+            ca,
+            "localhost",
+            4096
+        ),
+        Err((
+            Fail::Tls(TlsError::Tls(rustls::Error::InvalidCertificate(_))),
+            _
+        ))
     ));
 }
 
 #[test]
 fn insecure_mode_still_encrypts_with_tls13() {
     let any = client_config(ServerVerification::InsecureAcceptAny).unwrap();
-    let o = run(ClientHandshake::new(ClientConfig::encrypted()), any, "whatever.invalid", 4096).unwrap();
+    let o = run(
+        ClientHandshake::new(ClientConfig::encrypted()),
+        any,
+        "whatever.invalid",
+        4096,
+    )
+    .unwrap();
     assert_tls13(&o);
 }
 

@@ -660,9 +660,8 @@ mod gui_tests {
     #[test]
     fn test_permissions_default() {
         let p = Permissions::default();
-        assert!(
-            p.can_view && p.can_control && p.can_clipboard && p.can_file_transfer && p.can_audio
-        );
+        assert!(p.can_view && p.can_control && p.can_clipboard && p.can_audio);
+        assert!(!p.can_file_transfer);
     }
 
     #[test]

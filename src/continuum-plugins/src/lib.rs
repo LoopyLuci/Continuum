@@ -1,7 +1,7 @@
-pub mod plugin;
 pub mod loader;
 pub mod permissions;
+pub mod plugin;
 
-pub use plugin::{Plugin, PluginMetadata, PluginCapability, PluginContext};
 pub use loader::{PluginLoader, PluginRegistry};
-pub use permissions::{PluginPermissions, PermissionLevel};
+pub use permissions::{PermissionLevel, PluginPermissions};
+pub use plugin::{Plugin, PluginCapability, PluginContext, PluginMetadata};

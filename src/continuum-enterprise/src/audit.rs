@@ -117,7 +117,9 @@ mod tests {
 
     #[test]
     fn test_file_audit_sink() {
-        let sink = FileAuditSink::new("/tmp/test_audit.log".to_string());
+        let path =
+            std::env::temp_dir().join(format!("continuum-audit-test-{}.log", std::process::id()));
+        let sink = FileAuditSink::new(path.to_string_lossy().into_owned());
         let event = AuditEvent {
             timestamp: Utc::now(),
             event_type: AuditEventType::ConnectionAccepted,
@@ -128,5 +130,9 @@ mod tests {
             previous_hash: "prev".to_string(),
         };
         assert!(sink.log(&event).is_ok());
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("\"actor\":\"test\""));
+        std::fs::remove_file(path).unwrap();
     }
 }

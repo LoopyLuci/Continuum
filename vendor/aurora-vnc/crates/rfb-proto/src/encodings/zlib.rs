@@ -16,7 +16,9 @@ pub struct Deflater {
 
 impl std::fmt::Debug for Deflater {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Deflater").field("level", &self.level).finish_non_exhaustive()
+        f.debug_struct("Deflater")
+            .field("level", &self.level)
+            .finish_non_exhaustive()
     }
 }
 
@@ -40,7 +42,12 @@ impl Deflater {
         loop {
             let start = out.len();
             out.resize(start + CHUNK, 0);
-            let r = miniz_oxide::deflate::stream::deflate(&mut self.c, &input[pos..], &mut out[start..], MZFlush::Sync);
+            let r = miniz_oxide::deflate::stream::deflate(
+                &mut self.c,
+                &input[pos..],
+                &mut out[start..],
+                MZFlush::Sync,
+            );
             out.truncate(start + r.bytes_written);
             pos += r.bytes_consumed;
             match r.status {
@@ -75,7 +82,9 @@ impl Default for Inflater {
 
 impl Inflater {
     pub fn new() -> Self {
-        Inflater { s: InflateState::new_boxed(DataFormat::Zlib) }
+        Inflater {
+            s: InflateState::new_boxed(DataFormat::Zlib),
+        }
     }
 
     /// Decompresses all of `input`, refusing to produce more than `max_out`
@@ -88,11 +97,18 @@ impl Inflater {
             let start = out.len();
             let room = CHUNK.min(max_out - start + 1);
             out.resize(start + room, 0);
-            let r = miniz_oxide::inflate::stream::inflate(&mut self.s, &input[pos..], &mut out[start..], MZFlush::None);
+            let r = miniz_oxide::inflate::stream::inflate(
+                &mut self.s,
+                &input[pos..],
+                &mut out[start..],
+                MZFlush::None,
+            );
             out.truncate(start + r.bytes_written);
             pos += r.bytes_consumed;
             if out.len() > max_out {
-                return Err(DecodeError::Invalid(format!("zlib data inflates past {max_out} bytes")));
+                return Err(DecodeError::Invalid(format!(
+                    "zlib data inflates past {max_out} bytes"
+                )));
             }
             match r.status {
                 Ok(MZStatus::StreamEnd) => break,
@@ -108,7 +124,9 @@ impl Inflater {
             }
         }
         if pos < input.len() {
-            return Err(DecodeError::Invalid("zlib data continues past the end of its stream".into()));
+            return Err(DecodeError::Invalid(
+                "zlib data continues past the end of its stream".into(),
+            ));
         }
         Ok(out)
     }

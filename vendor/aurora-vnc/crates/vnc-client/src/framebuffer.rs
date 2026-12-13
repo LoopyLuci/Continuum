@@ -19,7 +19,8 @@ impl Rect {
 
     /// True when the rectangle lies entirely inside a `w` x `h` surface.
     pub fn fits(&self, w: u16, h: u16) -> bool {
-        self.x as u32 + self.width as u32 <= w as u32 && self.y as u32 + self.height as u32 <= h as u32
+        self.x as u32 + self.width as u32 <= w as u32
+            && self.y as u32 + self.height as u32 <= h as u32
     }
 }
 
@@ -32,7 +33,11 @@ pub struct Framebuffer {
 
 impl Framebuffer {
     pub fn new(width: u16, height: u16) -> Self {
-        Framebuffer { width, height, pixels: vec![0; width as usize * height as usize] }
+        Framebuffer {
+            width,
+            height,
+            pixels: vec![0; width as usize * height as usize],
+        }
     }
 
     pub fn width(&self) -> u16 {
@@ -111,8 +116,11 @@ impl Framebuffer {
     pub fn copy_rect(&mut self, dst: Rect, sx: u16, sy: u16) {
         let fbw = self.width as usize;
         let w = dst.width as usize;
-        let rows: Box<dyn Iterator<Item = usize>> =
-            if dst.y > sy { Box::new((0..dst.height as usize).rev()) } else { Box::new(0..dst.height as usize) };
+        let rows: Box<dyn Iterator<Item = usize>> = if dst.y > sy {
+            Box::new((0..dst.height as usize).rev())
+        } else {
+            Box::new(0..dst.height as usize)
+        };
         for row in rows {
             let s = (sy as usize + row) * fbw + sx as usize;
             let d = (dst.y as usize + row) * fbw + dst.x as usize;
@@ -153,8 +161,14 @@ fn scale(v: u32, max: u16) -> u32 {
 pub fn to_rgb(v: u32, pf: &PixelFormat, colour_map: &[u32]) -> u32 {
     if pf.true_colour {
         let r = scale((v >> pf.red_shift.min(31)) & pf.red_max as u32, pf.red_max);
-        let g = scale((v >> pf.green_shift.min(31)) & pf.green_max as u32, pf.green_max);
-        let b = scale((v >> pf.blue_shift.min(31)) & pf.blue_max as u32, pf.blue_max);
+        let g = scale(
+            (v >> pf.green_shift.min(31)) & pf.green_max as u32,
+            pf.green_max,
+        );
+        let b = scale(
+            (v >> pf.blue_shift.min(31)) & pf.blue_max as u32,
+            pf.blue_max,
+        );
         (r << 16) | (g << 8) | b
     } else {
         colour_map.get(v as usize).copied().unwrap_or(0)
@@ -187,17 +201,45 @@ mod tests {
 
     #[test]
     fn big_endian_32() {
-        let pf = PixelFormat { big_endian: true, ..PixelFormat::RGBX8888_LE };
+        let pf = PixelFormat {
+            big_endian: true,
+            ..PixelFormat::RGBX8888_LE
+        };
         let mut fb = Framebuffer::new(1, 1);
-        fb.put_raw(Rect { x: 0, y: 0, width: 1, height: 1 }, &[0, 0x12, 0x34, 0x56], &pf, &[]);
+        fb.put_raw(
+            Rect {
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+            },
+            &[0, 0x12, 0x34, 0x56],
+            &pf,
+            &[],
+        );
         assert_eq!(fb.pixel(0, 0), 0x123456);
     }
 
     #[test]
     fn colour_map_lookup() {
-        let pf = PixelFormat { bits_per_pixel: 8, depth: 8, true_colour: false, ..PixelFormat::RGBX8888_LE };
+        let pf = PixelFormat {
+            bits_per_pixel: 8,
+            depth: 8,
+            true_colour: false,
+            ..PixelFormat::RGBX8888_LE
+        };
         let mut fb = Framebuffer::new(2, 1);
-        fb.put_raw(Rect { x: 0, y: 0, width: 2, height: 1 }, &[1, 9], &pf, &[0, 0xabcdef]);
+        fb.put_raw(
+            Rect {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 1,
+            },
+            &[1, 9],
+            &pf,
+            &[0, 0xabcdef],
+        );
         assert_eq!(fb.pixels(), &[0xabcdef, 0]);
     }
 
@@ -208,7 +250,16 @@ mod tests {
             *p = i as u32;
         }
         let before = fb.clone();
-        fb.copy_rect(Rect { x: 1, y: 1, width: 3, height: 3 }, 0, 0);
+        fb.copy_rect(
+            Rect {
+                x: 1,
+                y: 1,
+                width: 3,
+                height: 3,
+            },
+            0,
+            0,
+        );
         for y in 0..3 {
             for x in 0..3 {
                 assert_eq!(fb.pixel(x + 1, y + 1), before.pixel(x, y));
@@ -223,7 +274,16 @@ mod tests {
             *p = i as u32;
         }
         let before = fb.clone();
-        fb.copy_rect(Rect { x: 0, y: 0, width: 2, height: 3 }, 0, 1);
+        fb.copy_rect(
+            Rect {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 3,
+            },
+            0,
+            1,
+        );
         for y in 0..3 {
             assert_eq!(fb.pixel(0, y), before.pixel(0, y + 1));
         }

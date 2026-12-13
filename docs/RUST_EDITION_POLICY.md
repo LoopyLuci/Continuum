@@ -1,16 +1,10 @@
-# Rust Edition / Toolchain Stability Policy
+# Rust toolchain policy
 
-## Decision
-This repository targets **Rust 2021** compatibility. Do not introduce `async fn main`,
-`async move` blocks, or edition-only syntax in binary crates unless the workspace
-toolchain is explicitly upgraded and verified across Windows/macOS/Linux.
+The workspace declares Rust edition 2021 and `rust-version = "1.75"`.
+GitHub Actions currently installs stable Rust; the minimum declared version is
+not continuously tested by the workflow.
 
-## Rationale
-- Some local build environments fail on doctest/rustdoc for async-heavy crates.
-- For 100-year durability, prefer stable, conservative Rust features over edition-specific
-  constructs unless the maintenance team agrees to bump the minimum toolchain.
-
-## Implementation rule
-- Keep binary startup synchronous where possible.
-- Use existing async runtime paths inside libraries only, and guard them with feature
-  flags so non-Windows or older toolchains can still compile core crates.
+Use Rust 2021-compatible syntax and the existing async/runtime patterns. There
+is no policy against `async fn main` or other valid Rust 2021 constructs.
+Changing the edition or minimum toolchain requires updating workspace metadata,
+CI, dependency compatibility, and contributor documentation together.

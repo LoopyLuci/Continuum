@@ -9,8 +9,12 @@ use std::collections::BTreeMap;
 fn spec_table() -> BTreeMap<String, u64> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/PROFILE.md");
     let text = std::fs::read_to_string(path).expect("spec/PROFILE.md is readable");
-    let start = text.find("<!-- BEGIN LIMITS").expect("PROFILE.md has a BEGIN LIMITS marker");
-    let end = text.find("<!-- END LIMITS -->").expect("PROFILE.md has an END LIMITS marker");
+    let start = text
+        .find("<!-- BEGIN LIMITS")
+        .expect("PROFILE.md has a BEGIN LIMITS marker");
+    let end = text
+        .find("<!-- END LIMITS -->")
+        .expect("PROFILE.md has an END LIMITS marker");
     let mut rows = BTreeMap::new();
     for line in text[start..end].lines() {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
@@ -19,8 +23,13 @@ fn spec_table() -> BTreeMap<String, u64> {
             continue;
         }
         let name = cells[1].trim_matches('`').to_string();
-        let value = cells[2].parse().unwrap_or_else(|_| panic!("Limits row {name}: {:?} is not decimal", cells[2]));
-        assert!(rows.insert(name.clone(), value).is_none(), "Limits row {name} appears twice");
+        let value = cells[2]
+            .parse()
+            .unwrap_or_else(|_| panic!("Limits row {name}: {:?} is not decimal", cells[2]));
+        assert!(
+            rows.insert(name.clone(), value).is_none(),
+            "Limits row {name} appears twice"
+        );
     }
     rows
 }
@@ -58,5 +67,9 @@ fn spec_limits_table_matches_default() {
     .into_iter()
     .map(|(k, v)| (k.to_string(), v))
     .collect();
-    assert_eq!(spec_table(), actual, "spec/PROFILE.md section 7 is out of date with Limits::default()");
+    assert_eq!(
+        spec_table(),
+        actual,
+        "spec/PROFILE.md section 7 is out of date with Limits::default()"
+    );
 }

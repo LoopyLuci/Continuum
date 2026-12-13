@@ -49,7 +49,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageFormat};
 use tokio::sync::Mutex;
 
-use continuum_core::capture::{now_micros, CapturedFrame, CaptureBackend, MonitorInfo};
+use continuum_core::capture::{now_micros, CaptureBackend, CapturedFrame, MonitorInfo};
 use continuum_core::{ContinuumError, ContinuumResult};
 
 use crate::qmp::QmpClient;
@@ -74,11 +74,7 @@ const SCREENDUMP_READ_DELAY: Duration = Duration::from_millis(25);
 /// Linux hosts Continuum supports.
 pub fn screendump_path() -> PathBuf {
     let seq = CAPTURE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!(
-        "continuum-qmp-{}-{}.png",
-        std::process::id(),
-        seq
-    ))
+    std::env::temp_dir().join(format!("continuum-qmp-{}-{}.png", std::process::id(), seq))
 }
 
 /// QEMU absolute input axis range for a USB tablet.
@@ -211,10 +207,7 @@ impl QmpCaptureBackend {
             )
             .await
             .map_err(|e| {
-                ContinuumError::Capture(format!(
-                    "QMP screendump failed for {}: {e}",
-                    self.vm_name
-                ))
+                ContinuumError::Capture(format!("QMP screendump failed for {}: {e}", self.vm_name))
             })?;
 
         let png = read_screendump(&path).await;
@@ -314,14 +307,13 @@ async fn read_screendump(path: &std::path::Path) -> ContinuumResult<Vec<u8>> {
     let mut last_error = String::new();
     for attempt in 0..SCREENDUMP_READ_ATTEMPTS {
         match tokio::fs::read(path).await {
-            Ok(bytes) if !bytes.is_empty() => match image::load_from_memory_with_format(
-                &bytes,
-                ImageFormat::Png,
-            ) {
-                // Parsed: the file is complete, not merely present.
-                Ok(_) => return Ok(bytes),
-                Err(e) => last_error = format!("PNG not decodable yet: {e}"),
-            },
+            Ok(bytes) if !bytes.is_empty() => {
+                match image::load_from_memory_with_format(&bytes, ImageFormat::Png) {
+                    // Parsed: the file is complete, not merely present.
+                    Ok(_) => return Ok(bytes),
+                    Err(e) => last_error = format!("PNG not decodable yet: {e}"),
+                }
+            }
             Ok(_) => last_error = "screendump file was empty".to_string(),
             Err(e) => last_error = format!("cannot read screendump: {e}"),
         }
@@ -383,7 +375,9 @@ mod tests {
         let b = screendump_path();
         assert_ne!(a, b, "concurrent captures must not share a filename");
         assert_eq!(a.extension().and_then(|e| e.to_str()), Some("png"));
-        assert!(a.to_string_lossy().contains(&std::process::id().to_string()));
+        assert!(a
+            .to_string_lossy()
+            .contains(&std::process::id().to_string()));
     }
 
     #[test]
@@ -512,8 +506,7 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
 
-        const GREETING: &str =
-            r#"{"QMP":{"version":{"package":"8.1.0"},"capabilities":[]}}"#;
+        const GREETING: &str = r#"{"QMP":{"version":{"package":"8.1.0"},"capabilities":[]}}"#;
 
         // A real PNG for the fake QEMU to write out.
         let source = crate::capture::synthesize_demo_frame();
@@ -529,7 +522,10 @@ mod tests {
         let recorder = std::sync::Arc::clone(&written);
         tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
-            socket.write_all(format!("{GREETING}\n").as_bytes()).await.unwrap();
+            socket
+                .write_all(format!("{GREETING}\n").as_bytes())
+                .await
+                .unwrap();
             let mut buf = vec![0u8; 8192];
             loop {
                 let n = match socket.read(&mut buf).await {
@@ -540,11 +536,7 @@ mod tests {
                 for line in text.lines() {
                     if !line.contains("screendump") {
                         // qmp_capabilities
-                        if socket
-                            .write_all(b"{\"return\":{}}\n")
-                            .await
-                            .is_err()
-                        {
+                        if socket.write_all(b"{\"return\":{}}\n").await.is_err() {
                             return;
                         }
                         continue;
@@ -580,8 +572,7 @@ mod tests {
         assert_eq!(frame.height, 200);
         assert_eq!(&frame.jpeg[..2], &[0xFF, 0xD8], "wire format must be JPEG");
 
-        let decoded =
-            image::load_from_memory_with_format(&frame.jpeg, ImageFormat::Jpeg).unwrap();
+        let decoded = image::load_from_memory_with_format(&frame.jpeg, ImageFormat::Jpeg).unwrap();
         assert_eq!(decoded.width(), 320);
         assert_eq!(decoded.height(), 200);
 
@@ -602,8 +593,7 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
 
-        const GREETING: &str =
-            r#"{"QMP":{"version":{"package":"8.1.0"},"capabilities":[]}}"#;
+        const GREETING: &str = r#"{"QMP":{"version":{"package":"8.1.0"},"capabilities":[]}}"#;
 
         let source = crate::capture::synthesize_demo_frame();
         let mut png_bytes = Vec::new();
@@ -632,7 +622,10 @@ mod tests {
 
         tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
-            socket.write_all(format!("{GREETING}\n").as_bytes()).await.unwrap();
+            socket
+                .write_all(format!("{GREETING}\n").as_bytes())
+                .await
+                .unwrap();
             let mut buf = vec![0u8; 8192];
             loop {
                 let n = match socket.read(&mut buf).await {
@@ -690,14 +683,16 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
 
-        const GREETING: &str =
-            r#"{"QMP":{"version":{"package":"8.1.0"},"capabilities":[]}}"#;
+        const GREETING: &str = r#"{"QMP":{"version":{"package":"8.1.0"},"capabilities":[]}}"#;
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
-            socket.write_all(format!("{GREETING}\n").as_bytes()).await.unwrap();
+            socket
+                .write_all(format!("{GREETING}\n").as_bytes())
+                .await
+                .unwrap();
             let mut buf = vec![0u8; 8192];
             loop {
                 let n = match socket.read(&mut buf).await {

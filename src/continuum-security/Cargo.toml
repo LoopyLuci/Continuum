@@ -2,6 +2,7 @@
 name = "continuum-security"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 continuum-core = { path = "../continuum-core" }

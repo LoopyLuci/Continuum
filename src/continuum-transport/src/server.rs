@@ -89,19 +89,9 @@ struct ServerState {
     last_clipboard: RwLock<Option<ClipboardData>>,
     clipboard_update_tx: tokio::sync::broadcast::Sender<ClipboardData>,
     pub resume_tokens: RwLock<HashMap<String, ResumableSession>>,
-    pub partial_transfers: RwLock<HashMap<String, PartialTransfer>>,
     #[allow(dead_code)]
     anomaly_detector: parking_lot::Mutex<InlineAnomalyDetector>,
     require_pake: bool,
-}
-
-#[derive(Debug, Clone)]
-pub struct PartialTransfer {
-    pub filename: String,
-    pub total_size: u64,
-    pub received_bytes: u64,
-    pub chunks_received: Vec<u64>,
-    pub created_at: std::time::Instant,
 }
 
 #[derive(Debug, Clone)]
@@ -289,7 +279,6 @@ impl ServerState {
             last_clipboard: RwLock::new(None),
             clipboard_update_tx: clipboard_tx,
             resume_tokens: RwLock::new(HashMap::new()),
-            partial_transfers: RwLock::new(HashMap::new()),
             anomaly_detector: parking_lot::Mutex::new(InlineAnomalyDetector::default()),
             require_pake: config.require_pake,
         }
@@ -1266,74 +1255,11 @@ async fn handle_intent_stream(
             let _ = state.clipboard_update_tx.send(d);
             IntentResponse::Ok
         }
-        IntentMessage::FileRequest(req) => {
-            tracing::info!(addr = %addr, file = %req.filename, size = req.file_size, direction = ?req.direction, "File transfer request");
-            match req.direction {
-                TransferDirection::Download => {
-                    let path = std::path::Path::new(&req.filename);
-                    if path.exists() {
-                        IntentResponse::FileResponse(req)
-                    } else {
-                        IntentResponse::Error(ErrorMessage {
-                            code: 2001,
-                            message: format!("File not found: {}", req.filename),
-                        })
-                    }
-                }
-                TransferDirection::Upload => IntentResponse::FileResponse(req),
-            }
-        }
-        IntentMessage::FileChunk(chunk) => {
-            tracing::debug!(addr = %addr, transfer = %chunk.transfer_id, offset = chunk.offset, len = chunk.data.len(), "File chunk received");
-
-            {
-                let mut transfers = state.partial_transfers.write();
-                let transfer = transfers
-                    .entry(chunk.transfer_id.clone())
-                    .or_insert_with(|| PartialTransfer {
-                        filename: String::new(),
-                        total_size: 0,
-                        received_bytes: 0,
-                        chunks_received: Vec::new(),
-                        created_at: std::time::Instant::now(),
-                    });
-                transfer.chunks_received.push(chunk.offset);
-                transfer.received_bytes += chunk.data.len() as u64;
-
-                if chunk.is_last {
-                    tracing::info!(
-                        transfer = %chunk.transfer_id,
-                        bytes = transfer.received_bytes,
-                        "File transfer complete"
-                    );
-                    transfers.remove(&chunk.transfer_id);
-                }
-            }
-
-            let output_dir = std::env::temp_dir().join("continuum-transfers");
-            let _ = std::fs::create_dir_all(&output_dir);
-            let file_path = output_dir.join(&chunk.transfer_id);
-
-            use std::io::{Seek, SeekFrom, Write};
-            match std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(true)
-                .write(true)
-                .open(&file_path)
-            {
-                Ok(mut file) => {
-                    let _ = file.seek(SeekFrom::Start(chunk.offset));
-                    let _ = file.write_all(&chunk.data);
-                    if chunk.is_last {
-                        tracing::info!(file = %file_path.display(), "File transfer complete");
-                    }
-                    IntentResponse::Ok
-                }
-                Err(e) => IntentResponse::Error(ErrorMessage {
-                    code: 2002,
-                    message: format!("Failed to write: {}", e),
-                }),
-            }
+        IntentMessage::FileRequest(_) | IntentMessage::FileChunk(_) => {
+            IntentResponse::Error(ErrorMessage {
+                code: 2010,
+                message: "Direct Continuum file transfer is disabled; use TransferDaemon".into(),
+            })
         }
         IntentMessage::TextIntent(text) => {
             tracing::info!(addr = %addr, intent = %text, "Text intent");
@@ -1420,7 +1346,7 @@ async fn handle_clipboard_stream(
 
 async fn handle_file_transfer_stream(
     send: &mut SendStream,
-    recv: &mut RecvStream,
+    _recv: &mut RecvStream,
     state: Arc<ServerState>,
     addr: SocketAddr,
 ) -> Result<()> {
@@ -1428,71 +1354,14 @@ async fn handle_file_transfer_stream(
         return Ok(());
     }
 
-    loop {
-        let mut len_buf = [0u8; 4];
-        if recv.read_exact(&mut len_buf).await.is_err() {
-            break;
-        }
-        let payload_len = u32::from_be_bytes(len_buf) as usize;
-        if payload_len > 1024 * 1024 {
-            break;
-        }
-        let mut data = vec![0u8; payload_len];
-        if recv.read_exact(&mut data).await.is_err() {
-            break;
-        }
-        let message: IntentMessage = match serde_json::from_slice(&data) {
-            Ok(msg) => msg,
-            Err(_) => IntentMessage::TextIntent(String::from_utf8_lossy(&data).to_string()),
-        };
-
-        let response = match message {
-            IntentMessage::FileRequest(req) => {
-                tracing::info!(addr = %addr, file = %req.filename, size = req.file_size, direction = ?req.direction, "File transfer request");
-                match req.direction {
-                    TransferDirection::Download => {
-                        let path = std::path::Path::new(&req.filename);
-                        if path.exists() {
-                            IntentResponse::FileResponse(req)
-                        } else {
-                            IntentResponse::Error(ErrorMessage {
-                                code: 2001,
-                                message: format!("File not found: {}", req.filename),
-                            })
-                        }
-                    }
-                    TransferDirection::Upload => IntentResponse::FileResponse(req),
-                }
-            }
-            IntentMessage::FileChunk(chunk) => {
-                tracing::debug!(addr = %addr, transfer = %chunk.transfer_id, offset = chunk.offset, len = chunk.data.len(), "File chunk received");
-                let output_dir = std::env::temp_dir().join("continuum-transfers");
-                let _ = std::fs::create_dir_all(&output_dir);
-                let file_path = output_dir.join(&chunk.transfer_id);
-
-                if let Ok(mut file) = std::fs::OpenOptions::new()
-                    .create(true)
-                    .truncate(true)
-                    .write(true)
-                    .open(&file_path)
-                {
-                    use std::io::{Seek, SeekFrom, Write};
-                    let _ = file.seek(SeekFrom::Start(chunk.offset));
-                    let _ = file.write_all(&chunk.data);
-                    if chunk.is_last {
-                        tracing::info!(file = %file_path.display(), "File transfer complete");
-                    }
-                }
-                IntentResponse::Ok
-            }
-            _ => IntentResponse::Ok,
-        };
-
-        let resp_json = serde_json::to_vec(&response)?;
-        send.write_all(&(resp_json.len() as u32).to_be_bytes())
-            .await?;
-        send.write_all(&resp_json).await?;
-    }
-
+    let response = IntentResponse::Error(ErrorMessage {
+        code: 2010,
+        message: "Direct Continuum file transfer is disabled; use TransferDaemon".into(),
+    });
+    let response = serde_json::to_vec(&response)?;
+    send.write_all(&(response.len() as u32).to_be_bytes())
+        .await?;
+    send.write_all(&response).await?;
+    send.finish()?;
     Ok(())
 }

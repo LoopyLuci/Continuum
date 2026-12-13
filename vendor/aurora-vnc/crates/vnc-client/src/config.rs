@@ -35,7 +35,9 @@ pub fn env(name: &str) -> Option<String> {
 
 pub fn host_of(addr: &str) -> String {
     let host = addr.rsplit_once(':').map_or(addr, |(h, _)| h);
-    host.trim_start_matches('[').trim_end_matches(']').to_string()
+    host.trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string()
 }
 
 pub fn tls_options(addr: &str, verification: ServerVerification) -> Result<TlsOptions, BoxError> {
@@ -82,7 +84,11 @@ pub fn options(addr: &str) -> Result<SessionOptions, BoxError> {
         opts.handshake.password = Some(pw.into_bytes());
     }
     opts.handshake.username = env("AURORA_VNC_USERNAME").map(String::into_bytes);
-    encoding_prefs(&mut opts, env("AURORA_VNC_QUALITY").as_deref(), env("AURORA_VNC_COMPRESS").as_deref())?;
+    encoding_prefs(
+        &mut opts,
+        env("AURORA_VNC_QUALITY").as_deref(),
+        env("AURORA_VNC_COMPRESS").as_deref(),
+    )?;
     Ok(opts)
 }
 
@@ -102,16 +108,23 @@ pub fn encoding_prefs(
     };
     match quality {
         None | Some("lossless") => {}
-        Some(q) => opts.encodings.push(crate::jpeg_quality(level("AURORA_VNC_QUALITY", q)?)),
+        Some(q) => opts
+            .encodings
+            .push(crate::jpeg_quality(level("AURORA_VNC_QUALITY", q)?)),
     }
     if let Some(c) = compress {
-        opts.encodings.push(crate::compress_level(level("AURORA_VNC_COMPRESS", c)?));
+        opts.encodings
+            .push(crate::compress_level(level("AURORA_VNC_COMPRESS", c)?));
     }
     Ok(())
 }
 
 pub fn timeout() -> Duration {
-    Duration::from_secs(env("AURORA_VNC_TIMEOUT").and_then(|s| s.parse().ok()).unwrap_or(15))
+    Duration::from_secs(
+        env("AURORA_VNC_TIMEOUT")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(15),
+    )
 }
 
 #[cfg(test)]
@@ -132,7 +145,9 @@ mod prefs_tests {
     fn quality_and_compress_add_pseudo_encodings() {
         let mut o = SessionOptions::default();
         encoding_prefs(&mut o, Some("7"), Some("2")).unwrap();
-        assert!(o.encodings.ends_with(&[Encoding::Other(-25), Encoding::Other(-254)]));
+        assert!(o
+            .encodings
+            .ends_with(&[Encoding::Other(-25), Encoding::Other(-254)]));
     }
 
     #[test]

@@ -1,3 +1,8 @@
+> **Aspirational design proposal:** this document describes a target pairing
+> experience, not a complete description of the current application. Check the
+> implementation and [current security notes](SECURITY.md) before relying on
+> any behavior described here.
+
 # Zero-Friction Pairing & Connection System
 
 ## Executive Summary

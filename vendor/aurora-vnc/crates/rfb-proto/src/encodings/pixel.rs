@@ -65,9 +65,16 @@ impl PixelCodec {
             && bytes == 4
             && pf.depth == 24
             && [pf.red_max, pf.green_max, pf.blue_max] == [255; 3]
-            && [pf.red_shift, pf.green_shift, pf.blue_shift].iter().all(|&s| s <= 24))
+            && [pf.red_shift, pf.green_shift, pf.blue_shift]
+                .iter()
+                .all(|&s| s <= 24))
         .then_some([pf.red_shift, pf.green_shift, pf.blue_shift]);
-        PixelCodec { bytes, big_endian: pf.big_endian, compact, tight_rgb }
+        PixelCodec {
+            bytes,
+            big_endian: pf.big_endian,
+            compact,
+            tight_rgb,
+        }
     }
 
     pub fn pixel_len(&self) -> usize {
@@ -138,7 +145,9 @@ impl PixelCodec {
 
     pub fn put_tpixel(&self, v: u32, out: &mut Vec<u8>) {
         match self.tight_rgb {
-            Some([r, g, b]) => out.extend_from_slice(&[(v >> r) as u8, (v >> g) as u8, (v >> b) as u8]),
+            Some([r, g, b]) => {
+                out.extend_from_slice(&[(v >> r) as u8, (v >> g) as u8, (v >> b) as u8])
+            }
             None => self.put_pixel(v, out),
         }
     }
@@ -146,7 +155,9 @@ impl PixelCodec {
     /// `b` must hold exactly [`tpixel_len`](Self::tpixel_len) bytes.
     pub fn get_tpixel(&self, b: &[u8]) -> u32 {
         match self.tight_rgb {
-            Some([r, g, bl]) => (u32::from(b[0]) << r) | (u32::from(b[1]) << g) | (u32::from(b[2]) << bl),
+            Some([r, g, bl]) => {
+                (u32::from(b[0]) << r) | (u32::from(b[1]) << g) | (u32::from(b[2]) << bl)
+            }
             None => self.get_pixel(b),
         }
     }

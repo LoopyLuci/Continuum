@@ -46,7 +46,12 @@ pub const CLIENT_FLAGS: u32 = xc::TEXT | xc::REQUEST | xc::PEEK | xc::NOTIFY | x
 
 impl Clipboard {
     pub fn new(max_len: u32) -> Self {
-        Clipboard { peer: None, local: None, remote: None, max_len }
+        Clipboard {
+            peer: None,
+            local: None,
+            remote: None,
+            max_len,
+        }
     }
 
     /// The server negotiated Extended Clipboard (UTF-8 text).
@@ -55,7 +60,8 @@ impl Clipboard {
     }
 
     fn peer_can(&self, action: u32) -> bool {
-        self.peer.is_some_and(|p| p.flags & action != 0 && p.flags & xc::TEXT != 0)
+        self.peer
+            .is_some_and(|p| p.flags & action != 0 && p.flags & xc::TEXT != 0)
     }
 
     /// Handles one server message. Returns the replies to send and any
@@ -65,9 +71,16 @@ impl Clipboard {
         let mut text = None;
         match msg {
             ExtClipboard::Caps { flags, sizes } => {
-                let text_limit = if flags & xc::TEXT != 0 { sizes.first().copied().unwrap_or(0) } else { 0 };
+                let text_limit = if flags & xc::TEXT != 0 {
+                    sizes.first().copied().unwrap_or(0)
+                } else {
+                    0
+                };
                 self.peer = Some(Peer { flags, text_limit });
-                out.push(ExtClipboard::Caps { flags: CLIENT_FLAGS, sizes: vec![self.max_len] });
+                out.push(ExtClipboard::Caps {
+                    flags: CLIENT_FLAGS,
+                    sizes: vec![self.max_len],
+                });
                 if self.local.is_some() {
                     out.extend(self.announce());
                 }
@@ -81,7 +94,9 @@ impl Clipboard {
             }
             ExtClipboard::Peek => {
                 if self.peer_can(xc::NOTIFY) {
-                    out.push(ExtClipboard::Notify { formats: if self.local.is_some() { xc::TEXT } else { 0 } });
+                    out.push(ExtClipboard::Notify {
+                        formats: if self.local.is_some() { xc::TEXT } else { 0 },
+                    });
                 }
             }
             ExtClipboard::Notify { formats } => {
@@ -115,7 +130,10 @@ impl Clipboard {
         self.remote = None;
         self.local = Some(text.to_owned());
         if self.peer.is_some() {
-            self.announce().into_iter().map(Outgoing::Extended).collect()
+            self.announce()
+                .into_iter()
+                .map(Outgoing::Extended)
+                .collect()
         } else if connected {
             vec![Outgoing::Legacy(to_latin1(text, self.max_len))]
         } else {
@@ -136,7 +154,9 @@ impl Clipboard {
         if self.peer_can(xc::NOTIFY) {
             Some(ExtClipboard::Notify { formats: xc::TEXT })
         } else if self.peer_can(xc::PROVIDE)
-            && self.peer.is_some_and(|p| xc::text_to_wire(text).len() as u64 <= u64::from(p.text_limit))
+            && self
+                .peer
+                .is_some_and(|p| xc::text_to_wire(text).len() as u64 <= u64::from(p.text_limit))
         {
             Some(ExtClipboard::provide_text(text))
         } else {
@@ -165,7 +185,10 @@ mod tests {
     use super::*;
 
     fn caps(flags: u32, text_limit: u32) -> ExtClipboard {
-        ExtClipboard::Caps { flags: flags | xc::TEXT, sizes: vec![text_limit] }
+        ExtClipboard::Caps {
+            flags: flags | xc::TEXT,
+            sizes: vec![text_limit],
+        }
     }
 
     #[test]
@@ -177,7 +200,10 @@ mod tests {
         assert_eq!(
             out,
             vec![
-                ExtClipboard::Caps { flags: CLIENT_FLAGS, sizes: vec![1000] },
+                ExtClipboard::Caps {
+                    flags: CLIENT_FLAGS,
+                    sizes: vec![1000]
+                },
                 ExtClipboard::Notify { formats: xc::TEXT }
             ]
         );
@@ -196,7 +222,10 @@ mod tests {
         let (out, _) = c.on_server(ExtClipboard::Notify { formats: xc::TEXT });
         assert_eq!(out, vec![ExtClipboard::Request { formats: xc::TEXT }]);
         // Ours is stale now: a late Request gets nothing.
-        assert!(c.on_server(ExtClipboard::Request { formats: xc::TEXT }).0.is_empty());
+        assert!(c
+            .on_server(ExtClipboard::Request { formats: xc::TEXT })
+            .0
+            .is_empty());
         // Xvnc style: Provide without a Notify.
         let (out, text) = c.on_server(ExtClipboard::provide_text("日本語\nline"));
         assert!(out.is_empty());
@@ -205,7 +234,10 @@ mod tests {
         assert!(c.set_local("日本語\nline", true).is_empty());
         // An empty Notify asks for nothing and keeps our text.
         c.set_local("again", true);
-        assert!(c.on_server(ExtClipboard::Notify { formats: 0 }).0.is_empty());
+        assert!(c
+            .on_server(ExtClipboard::Notify { formats: 0 })
+            .0
+            .is_empty());
         assert_eq!(
             c.on_server(ExtClipboard::Request { formats: xc::TEXT }).0,
             vec![ExtClipboard::provide_text("again")]
@@ -216,24 +248,39 @@ mod tests {
     fn without_notify_small_text_is_pushed_and_large_waits() {
         let mut c = Clipboard::new(1000);
         c.on_server(caps(xc::PROVIDE | xc::REQUEST, 8));
-        assert_eq!(c.set_local("short", true), vec![Outgoing::Extended(ExtClipboard::provide_text("short"))]);
+        assert_eq!(
+            c.set_local("short", true),
+            vec![Outgoing::Extended(ExtClipboard::provide_text("short"))]
+        );
         assert!(c.set_local("much too long", true).is_empty());
-        assert!(c.set_local("much too long", true).is_empty(), "unchanged text is not resent");
+        assert!(
+            c.set_local("much too long", true).is_empty(),
+            "unchanged text is not resent"
+        );
     }
 
     #[test]
     fn peek_reports_what_we_hold() {
         let mut c = Clipboard::new(1000);
         c.on_server(caps(xc::NOTIFY, 0));
-        assert_eq!(c.on_server(ExtClipboard::Peek).0, vec![ExtClipboard::Notify { formats: 0 }]);
+        assert_eq!(
+            c.on_server(ExtClipboard::Peek).0,
+            vec![ExtClipboard::Notify { formats: 0 }]
+        );
         c.set_local("x", true);
-        assert_eq!(c.on_server(ExtClipboard::Peek).0, vec![ExtClipboard::Notify { formats: xc::TEXT }]);
+        assert_eq!(
+            c.on_server(ExtClipboard::Peek).0,
+            vec![ExtClipboard::Notify { formats: xc::TEXT }]
+        );
     }
 
     #[test]
     fn legacy_servers_get_latin1() {
         let mut c = Clipboard::new(6);
-        assert_eq!(c.set_local("café ✓ ok\r\n!", true), vec![Outgoing::Legacy(b"caf\xe9 ?".to_vec())]);
+        assert_eq!(
+            c.set_local("café ✓ ok\r\n!", true),
+            vec![Outgoing::Legacy(b"caf\xe9 ?".to_vec())]
+        );
         assert_eq!(from_latin1(b"na\xefve"), "naïve");
     }
 }

@@ -13,12 +13,31 @@ pub struct TouchInput {
 /// Gesture input event
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum GestureInput {
-    Tap { x: f32, y: f32 },
-    DoubleTap { x: f32, y: f32 },
-    Pinch { scale: f32, velocity: f32 },
-    Rotate { angle: f32, velocity: f32 },
-    Pan { dx: f32, dy: f32, velocity: f32 },
-    Swipe { direction: SwipeDirection, velocity: f32 },
+    Tap {
+        x: f32,
+        y: f32,
+    },
+    DoubleTap {
+        x: f32,
+        y: f32,
+    },
+    Pinch {
+        scale: f32,
+        velocity: f32,
+    },
+    Rotate {
+        angle: f32,
+        velocity: f32,
+    },
+    Pan {
+        dx: f32,
+        dy: f32,
+        velocity: f32,
+    },
+    Swipe {
+        direction: SwipeDirection,
+        velocity: f32,
+    },
 }
 
 /// Swipe direction

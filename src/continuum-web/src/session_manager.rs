@@ -18,7 +18,9 @@ pub struct WebSessionStore {
 
 impl WebSessionStore {
     pub fn new() -> Self {
-        Self { sessions: Vec::new() }
+        Self {
+            sessions: Vec::new(),
+        }
     }
 
     /// Add a session

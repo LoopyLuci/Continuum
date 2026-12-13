@@ -20,7 +20,7 @@ impl StunClass {
             _ => None,
         }
     }
-    
+
     pub fn as_u16(self) -> u16 {
         self as u16
     }
@@ -129,11 +129,10 @@ impl StunMessage {
         }
 
         // Decode class: bits at positions 4 and 7
-        let class = StunClass::from_u8(
-            ((msg_type >> 4) & 0x01) as u8 | ((msg_type >> 7) & 0x02) as u8,
-        )
-        .ok_or(StunError::InvalidClass)?;
-        
+        let class =
+            StunClass::from_u8(((msg_type >> 4) & 0x01) as u8 | ((msg_type >> 7) & 0x02) as u8)
+                .ok_or(StunError::InvalidClass)?;
+
         // Decode method: bits at positions 0-3, 5-6, 8-13
         let method_bits =
             (msg_type & 0x000F) | ((msg_type >> 1) & 0x0070) | ((msg_type >> 2) & 0x0F80);
@@ -221,7 +220,10 @@ impl StunMessage {
             0x0001 if data.len() >= 8 => {
                 let port = u16::from_be_bytes([data[2], data[3]]);
                 let ip = std::net::Ipv4Addr::new(data[4], data[5], data[6], data[7]);
-                Some(StunAttribute::MappedAddress(SocketAddr::new(ip.into(), port)))
+                Some(StunAttribute::MappedAddress(SocketAddr::new(
+                    ip.into(),
+                    port,
+                )))
             }
             0x0020 if data.len() >= 8 => {
                 let port = u16::from_be_bytes([data[2], data[3]]) ^ 0x2112;
@@ -241,7 +243,10 @@ impl StunMessage {
             0x0004 if data.len() >= 8 => {
                 let port = u16::from_be_bytes([data[2], data[3]]);
                 let ip = std::net::Ipv4Addr::new(data[4], data[5], data[6], data[7]);
-                Some(StunAttribute::SourceAddress(SocketAddr::new(ip.into(), port)))
+                Some(StunAttribute::SourceAddress(SocketAddr::new(
+                    ip.into(),
+                    port,
+                )))
             }
             0x0005 if data.len() >= 8 => {
                 let port = u16::from_be_bytes([data[2], data[3]]);
@@ -308,7 +313,7 @@ mod tests {
         // Binding Success Response (0x0101)
         let mut data = vec![0x01, 0x01, 0x00, 0x0C, 0x21, 0x12, 0xA4, 0x42];
         data.extend_from_slice(&[0u8; 12]); // Transaction ID
-        // XOR-MAPPED-ADDRESS: port 5000 ^ 0x2112 = 0x329A, IP 127.0.0.1 ^ magic = 0x5E12A443
+                                            // XOR-MAPPED-ADDRESS: port 5000 ^ 0x2112 = 0x329A, IP 127.0.0.1 ^ magic = 0x5E12A443
         data.extend_from_slice(&[
             0x00, 0x20, 0x00, 0x08, 0x00, 0x01, 0x32, 0x9A, 0x5E, 0x12, 0xA4, 0x43,
         ]);

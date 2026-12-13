@@ -128,7 +128,14 @@ fn layout(buf: &[u8], pf: &PixelFormat, w: u16, h: u16) -> Result<Option<Layout>
     }
     let ctl = need!(c.u8());
     let kind = ctl >> 4;
-    let mut lay = Layout { ctl, filter: FILTER_COPY, palette: (0, 0), data: (0, 0), raw_len: 0, total: 0 };
+    let mut lay = Layout {
+        ctl,
+        filter: FILTER_COPY,
+        palette: (0, 0),
+        data: (0, 0),
+        raw_len: 0,
+        total: 0,
+    };
     if kind == FILL {
         lay.data = need!(c.skip(tp));
         lay.total = c.pos;
@@ -183,7 +190,12 @@ fn layout(buf: &[u8], pf: &PixelFormat, w: u16, h: u16) -> Result<Option<Layout>
 
 /// Total length of the Tight payload at the start of `buf`, or `None` if
 /// it is not all there yet.
-pub fn payload_len(buf: &[u8], pf: &PixelFormat, w: u16, h: u16) -> Result<Option<usize>, TightError> {
+pub fn payload_len(
+    buf: &[u8],
+    pf: &PixelFormat,
+    w: u16,
+    h: u16,
+) -> Result<Option<usize>, TightError> {
     Ok(layout(buf, pf, w, h)?.map(|l| l.total))
 }
 
@@ -211,7 +223,9 @@ impl TightDecoder {
         cmap: &[u32],
         fb: &mut Framebuffer,
     ) -> Result<(), TightError> {
-        let Some(lay) = layout(payload, pf, r.width, r.height)? else { return err("payload truncated") };
+        let Some(lay) = layout(payload, pf, r.width, r.height)? else {
+            return err("payload truncated");
+        };
         // The server reset these streams before compressing this rectangle.
         for (i, s) in self.streams.iter_mut().enumerate() {
             if lay.ctl & (1 << i) != 0 {
@@ -247,25 +261,36 @@ impl TightDecoder {
             inflate(z, data, &mut self.raw, lay.raw_len)?;
         }
         if self.raw.len() != lay.raw_len {
-            return err(format!("data inflated to {} bytes, expected {}", self.raw.len(), lay.raw_len));
+            return err(format!(
+                "data inflated to {} bytes, expected {}",
+                self.raw.len(),
+                lay.raw_len
+            ));
         }
         let (w, h) = (r.width as usize, r.height as usize);
         self.px.clear();
         match lay.filter {
             FILTER_COPY => self.px.extend(self.raw.chunks_exact(tp).map(tpixel)),
             FILTER_PALETTE => {
-                let pal: Vec<u32> = payload[lay.palette.0..lay.palette.1].chunks_exact(tp).map(tpixel).collect();
+                let pal: Vec<u32> = payload[lay.palette.0..lay.palette.1]
+                    .chunks_exact(tp)
+                    .map(tpixel)
+                    .collect();
                 if pal.len() <= 2 {
                     for row in self.raw.chunks_exact(w.div_ceil(8)) {
                         for x in 0..w {
                             let i = ((row[x / 8] >> (7 - x % 8)) & 1) as usize;
-                            let Some(&p) = pal.get(i) else { return err("palette index out of range") };
+                            let Some(&p) = pal.get(i) else {
+                                return err("palette index out of range");
+                            };
                             self.px.push(p);
                         }
                     }
                 } else {
                     for &i in &self.raw {
-                        let Some(&p) = pal.get(i as usize) else { return err("palette index out of range") };
+                        let Some(&p) = pal.get(i as usize) else {
+                            return err("palette index out of range");
+                        };
                         self.px.push(p);
                     }
                 }
@@ -283,7 +308,11 @@ impl TightDecoder {
             ([16, 8, 0], [255; 3])
         } else {
             (
-                [pf.red_shift as u32, pf.green_shift as u32, pf.blue_shift as u32],
+                [
+                    pf.red_shift as u32,
+                    pf.green_shift as u32,
+                    pf.blue_shift as u32,
+                ],
                 [pf.red_max as u32, pf.green_max as u32, pf.blue_max as u32],
             )
         };
@@ -328,13 +357,19 @@ impl TightDecoder {
         let rgb = d.decode().map_err(|e| TightError(format!("JPEG: {e:?}")))?;
         let dims = d.dimensions();
         if dims != Some((r.width as usize, r.height as usize)) {
-            return err(format!("JPEG is {dims:?}, rectangle is {}x{}", r.width, r.height));
+            return err(format!(
+                "JPEG is {dims:?}, rectangle is {}x{}",
+                r.width, r.height
+            ));
         }
         if rgb.len() != r.area() as usize * 3 {
             return err("JPEG produced the wrong amount of pixel data");
         }
         self.px.clear();
-        self.px.extend(rgb.chunks_exact(3).map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])));
+        self.px.extend(
+            rgb.chunks_exact(3)
+                .map(|p| u32::from_be_bytes([0, p[0], p[1], p[2]])),
+        );
         fb.put_rgb(r, &self.px);
         Ok(())
     }
@@ -349,9 +384,30 @@ mod tests {
         let base = PixelFormat::RGBX8888_LE;
         vec![
             ("rgbx8888 le", base),
-            ("rgbx8888 be", PixelFormat { big_endian: true, ..base }),
-            ("bgrx8888", PixelFormat { red_shift: 0, blue_shift: 16, ..base }),
-            ("colours in top byte", PixelFormat { red_shift: 24, green_shift: 16, blue_shift: 8, ..base }),
+            (
+                "rgbx8888 be",
+                PixelFormat {
+                    big_endian: true,
+                    ..base
+                },
+            ),
+            (
+                "bgrx8888",
+                PixelFormat {
+                    red_shift: 0,
+                    blue_shift: 16,
+                    ..base
+                },
+            ),
+            (
+                "colours in top byte",
+                PixelFormat {
+                    red_shift: 24,
+                    green_shift: 16,
+                    blue_shift: 8,
+                    ..base
+                },
+            ),
             (
                 "rgb565",
                 PixelFormat {
@@ -415,7 +471,12 @@ mod tests {
             let mut dec = TightDecoder::default();
             let (w, h) = (61u16, 37u16);
             let mut fb = Framebuffer::new(w, h);
-            let r = Rect { x: 0, y: 0, width: w, height: h };
+            let r = Rect {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            };
             // Several rects in a row: streams must stay in step across them.
             for round in 0..3 {
                 for kind in 0..4 {
@@ -423,12 +484,21 @@ mod tests {
                     let mut payload = Vec::new();
                     enc.encode(&pf, w, h, &px, &mut payload);
                     for cut in 0..payload.len() {
-                        assert_eq!(payload_len(&payload[..cut], &pf, w, h), Ok(None), "{name}: prefix {cut}");
+                        assert_eq!(
+                            payload_len(&payload[..cut], &pf, w, h),
+                            Ok(None),
+                            "{name}: prefix {cut}"
+                        );
                     }
                     let mut padded = payload.clone();
                     padded.extend([0xde, 0xad]);
-                    assert_eq!(payload_len(&padded, &pf, w, h), Ok(Some(payload.len())), "{name}");
-                    dec.decode(r, &payload, &pf, &[], &mut fb).unwrap_or_else(|e| panic!("{name} kind {kind}: {e}"));
+                    assert_eq!(
+                        payload_len(&padded, &pf, w, h),
+                        Ok(Some(payload.len())),
+                        "{name}"
+                    );
+                    dec.decode(r, &payload, &pf, &[], &mut fb)
+                        .unwrap_or_else(|e| panic!("{name} kind {kind}: {e}"));
                     let want: Vec<u32> = px.iter().map(|&v| to_rgb(v, &pf, &[])).collect();
                     assert_eq!(fb.pixels(), &want[..], "{name} kind {kind} round {round}");
                 }
@@ -441,10 +511,17 @@ mod tests {
         // 24-bit TPIXELs: hand-built gradient of a smooth ramp (sent uncompressed: 3 px = 9 bytes).
         let pf = PixelFormat::RGBX8888_LE;
         let mut fb = Framebuffer::new(3, 1);
-        let r = Rect { x: 0, y: 0, width: 3, height: 1 };
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 3,
+            height: 1,
+        };
         // Pixels (10,20,30) (12,22,32) (14,24,34): diffs from left neighbour.
         let p = [0x40, FILTER_GRADIENT, 10, 20, 30, 2, 2, 2, 2, 2, 2];
-        TightDecoder::default().decode(r, &p, &pf, &[], &mut fb).unwrap();
+        TightDecoder::default()
+            .decode(r, &p, &pf, &[], &mut fb)
+            .unwrap();
         assert_eq!(fb.pixels(), &[0x0a141e, 0x0c1620, 0x0e1822]);
 
         // 2x2 at RGB565: prediction is left + up - upleft, per component.
@@ -467,11 +544,21 @@ mod tests {
         p.extend(v(2, 2, 2)); // pred up (1,2,3)
         p.extend(v(27, 58, 25)); // pred (4,5,6) -> diff to (31,63,31)
         let mut fb = Framebuffer::new(2, 2);
-        let r = Rect { x: 0, y: 0, width: 2, height: 2 };
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        };
         // 8 bytes < 12: sent uncompressed.
-        TightDecoder::default().decode(r, &p, &pf, &[], &mut fb).unwrap();
+        TightDecoder::default()
+            .decode(r, &p, &pf, &[], &mut fb)
+            .unwrap();
         let rgb = |r: u32, g: u32, b: u32| to_rgb((r << 11) | (g << 5) | b, &pf, &[]);
-        assert_eq!(fb.pixels(), &[rgb(1, 2, 3), rgb(2, 3, 4), rgb(3, 4, 5), rgb(31, 63, 31)]);
+        assert_eq!(
+            fb.pixels(),
+            &[rgb(1, 2, 3), rgb(2, 3, 4), rgb(3, 4, 5), rgb(31, 63, 31)]
+        );
     }
 
     #[test]
@@ -485,42 +572,83 @@ mod tests {
         let pf = PixelFormat::RGBX8888_LE;
         assert_eq!(payload_len(&p, &pf, 16, 8), Ok(Some(p.len())));
         let mut fb = Framebuffer::new(20, 10);
-        TightDecoder::default().decode(Rect { x: 2, y: 1, width: 16, height: 8 }, &p, &pf, &[], &mut fb).unwrap();
-        let close = |a: u32, b: u32| (0..3).all(|s| ((a >> (s * 8)) & 0xff).abs_diff((b >> (s * 8)) & 0xff) <= 24);
+        TightDecoder::default()
+            .decode(
+                Rect {
+                    x: 2,
+                    y: 1,
+                    width: 16,
+                    height: 8,
+                },
+                &p,
+                &pf,
+                &[],
+                &mut fb,
+            )
+            .unwrap();
+        let close = |a: u32, b: u32| {
+            (0..3).all(|s| ((a >> (s * 8)) & 0xff).abs_diff((b >> (s * 8)) & 0xff) <= 24)
+        };
         assert!(close(fb.pixel(4, 4), 0xff0000), "{:06x}", fb.pixel(4, 4));
         assert!(close(fb.pixel(15, 4), 0x0000ff), "{:06x}", fb.pixel(15, 4));
         assert_eq!(fb.pixel(0, 0), 0);
         // A JPEG of the wrong size for its rectangle is refused.
         let mut fb = Framebuffer::new(32, 32);
-        let r = Rect { x: 0, y: 0, width: 32, height: 32 };
-        assert!(TightDecoder::default().decode(r, &p, &pf, &[], &mut fb).is_err());
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 32,
+            height: 32,
+        };
+        assert!(TightDecoder::default()
+            .decode(r, &p, &pf, &[], &mut fb)
+            .is_err());
     }
 
     #[test]
     fn hostile_payloads_fail_cleanly() {
         let pf = PixelFormat::RGBX8888_LE;
-        let r = Rect { x: 0, y: 0, width: 8, height: 8 };
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 8,
+            height: 8,
+        };
         let cases: Vec<Vec<u8>> = vec![
-            vec![0xa0],                                                              // undefined compression type (PNG)
-            vec![0x40, 7],                                                           // undefined filter
-            vec![0x40, 1, 0, 1, 2, 3, 8, 1, 2, 3, 4],                                // 1-colour palette, bad zlib
-            vec![0x90, 3, 1, 2, 3],                                                  // garbage JPEG
-            vec![0x00, 0x10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], // not zlib
+            vec![0xa0],                               // undefined compression type (PNG)
+            vec![0x40, 7],                            // undefined filter
+            vec![0x40, 1, 0, 1, 2, 3, 8, 1, 2, 3, 4], // 1-colour palette, bad zlib
+            vec![0x90, 3, 1, 2, 3],                   // garbage JPEG
+            vec![
+                0x00, 0x10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+            ], // not zlib
         ];
         for c in cases {
             let mut fb = Framebuffer::new(8, 8);
             let res = match payload_len(&c, &pf, 8, 8) {
-                Ok(Some(n)) => TightDecoder::default().decode(r, &c[..n], &pf, &[], &mut fb).map(|_| ()),
+                Ok(Some(n)) => TightDecoder::default()
+                    .decode(r, &c[..n], &pf, &[], &mut fb)
+                    .map(|_| ()),
                 Ok(None) => Ok(()), // incomplete is fine: the session just waits
                 Err(e) => Err(e),
             };
-            assert!(res.is_err() || payload_len(&c, &pf, 8, 8) == Ok(None), "accepted {c:02x?}");
+            assert!(
+                res.is_err() || payload_len(&c, &pf, 8, 8) == Ok(None),
+                "accepted {c:02x?}"
+            );
         }
         // Palette indices past the palette: 3 colours, index 3.
         let mut p = vec![0x40, FILTER_PALETTE, 2, 1, 1, 1, 2, 2, 2, 3, 3, 3];
         p.extend([3u8; 2]); // 2x1 rect: 2 index bytes, under 12 so uncompressed
         let mut fb = Framebuffer::new(2, 1);
-        let r = Rect { x: 0, y: 0, width: 2, height: 1 };
-        assert!(TightDecoder::default().decode(r, &p, &pf, &[], &mut fb).is_err());
+        let r = Rect {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+        };
+        assert!(TightDecoder::default()
+            .decode(r, &p, &pf, &[], &mut fb)
+            .is_err());
     }
 }

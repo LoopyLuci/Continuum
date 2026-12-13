@@ -39,9 +39,9 @@
 // from one that finds runs. `--live` captures a real frame instead, which is
 // worth running but is not the basis for the decision.
 
-use std::time::Duration;
 #[allow(unused_imports)]
 use continuum_transport::capture_source::CaptureSource;
+use std::time::Duration;
 
 use continuum_transport::rfb::encoder::{ChangedRegion, Framebuffer};
 use continuum_transport::rfb::proto::PixelFormat;
@@ -156,7 +156,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!(
         "{} content: {width}x{height}",
-        if live { "live guest" } else { "deterministic desktop-like" }
+        if live {
+            "live guest"
+        } else {
+            "deterministic desktop-like"
+        }
     );
 
     // Two representations of the same picture, one per library's convention.
@@ -174,7 +178,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let fb = Framebuffer::from_bgra32(width as u16, height as u16, bgra)?;
-    let region = ChangedRegion { x: 0, y: 0, width: width as u16, height: height as u16 };
+    let region = ChangedRegion {
+        x: 0,
+        y: 0,
+        width: width as u16,
+        height: height as u16,
+    };
     let w = width as u16;
     let h = height as u16;
     let format = PixelFormat::BGRX32;
@@ -185,7 +194,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     fb.write_raw_payload(&mut out, &region, &format);
     let c_raw = out.len();
     out.clear();
-    rfb_proto::encodings::raw::encode(&rfb_proto::types::PixelFormat::RGBX8888_LE, &aurora_px, &mut out);
+    rfb_proto::encodings::raw::encode(
+        &rfb_proto::types::PixelFormat::RGBX8888_LE,
+        &aurora_px,
+        &mut out,
+    );
     report("Raw", c_raw, out.len());
     out.clear();
 
@@ -229,13 +242,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut payload = Vec::new();
     rfb_proto::encodings::classic::encode_hextile(w, h, &aurora_px, &mut payload);
     let mut decoded = vnc_client::framebuffer::Framebuffer::new(w, h);
-    let rect = vnc_client::framebuffer::Rect { x: 0, y: 0, width: w, height: h };
+    let rect = vnc_client::framebuffer::Rect {
+        x: 0,
+        y: 0,
+        width: w,
+        height: h,
+    };
     let pf = rfb_proto::types::PixelFormat::RGBX8888_LE;
-    vnc_client::classic::decode_hextile(rect, &payload, &pf, &[], &mut decoded).map_err(|e| e.to_string())?;
+    vnc_client::classic::decode_hextile(rect, &payload, &pf, &[], &mut decoded)
+        .map_err(|e| e.to_string())?;
     let identical = decoded.pixels() == aurora_px.as_slice();
     println!(
         "  rfb-proto Hextile decoded by vnc-client: {} ({} B consumed of {} B)",
-        if identical { "pixel-identical" } else { "MISMATCH" },
+        if identical {
+            "pixel-identical"
+        } else {
+            "MISMATCH"
+        },
         payload.len(),
         payload.len()
     );

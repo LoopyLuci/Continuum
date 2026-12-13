@@ -45,6 +45,12 @@ impl CompatibilityMatrix {
     }
 }
 
+impl Default for CompatibilityMatrix {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

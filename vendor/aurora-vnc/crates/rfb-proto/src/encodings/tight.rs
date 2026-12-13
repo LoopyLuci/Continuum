@@ -85,7 +85,11 @@ pub struct TightEncoder {
 impl TightEncoder {
     /// `level`: zlib level 0-9 (the client's compression-level hint).
     pub fn new(level: u8) -> Self {
-        TightEncoder { level: level.min(9), streams: [None, None, None, None], data: Vec::new() }
+        TightEncoder {
+            level: level.min(9),
+            streams: [None, None, None, None],
+            data: Vec::new(),
+        }
     }
 
     fn finish(&mut self, stream: u8, out: &mut Vec<u8>) {
@@ -103,10 +107,24 @@ impl TightEncoder {
 
     /// Appends the Tight payload for one rectangle of pixel values in `pf`
     /// (at most [`MAX_WIDTH`] wide; see [`split`]).
-    pub fn encode(&mut self, pf: &PixelFormat, width: u16, height: u16, pixels: &[u32], out: &mut Vec<u8>) {
+    pub fn encode(
+        &mut self,
+        pf: &PixelFormat,
+        width: u16,
+        height: u16,
+        pixels: &[u32],
+        out: &mut Vec<u8>,
+    ) {
         let (w, h) = (usize::from(width), usize::from(height));
-        assert_eq!(pixels.len(), w * h, "pixel count does not match the rectangle");
-        debug_assert!(width <= MAX_WIDTH, "Tight rectangles must be split to {MAX_WIDTH} pixels wide");
+        assert_eq!(
+            pixels.len(),
+            w * h,
+            "pixel count does not match the rectangle"
+        );
+        debug_assert!(
+            width <= MAX_WIDTH,
+            "Tight rectangles must be split to {MAX_WIDTH} pixels wide"
+        );
         let c = PixelCodec::new(pf);
         let tp = c.tpixel_len();
         let mut pal = Palette::new(256);
@@ -188,19 +206,32 @@ impl TightDecoder {
             return Ok((vec![v; n], r.consumed()));
         }
         if comp == JPEG {
-            return Err(DecodeError::Invalid("Tight JPEG is not supported by this decoder".into()));
+            return Err(DecodeError::Invalid(
+                "Tight JPEG is not supported by this decoder".into(),
+            ));
         }
         if comp & 0x80 != 0 {
-            return Err(DecodeError::Invalid(format!("Tight compression type {:#x} is not defined", comp >> 4)));
+            return Err(DecodeError::Invalid(format!(
+                "Tight compression type {:#x} is not defined",
+                comp >> 4
+            )));
         }
         let stream = usize::from((comp >> 4) & 3);
-        let filter = if comp & EXPLICIT_FILTER != 0 { r.u8()? } else { FILTER_COPY };
+        let filter = if comp & EXPLICIT_FILTER != 0 {
+            r.u8()?
+        } else {
+            FILTER_COPY
+        };
         let mut palette = Vec::new();
         let len = match filter {
             FILTER_COPY => n * tp,
             FILTER_PALETTE => {
                 let k = usize::from(r.u8()?) + 1;
-                palette = r.bytes(k * tp)?.chunks_exact(tp).map(|b| c.get_tpixel(b)).collect();
+                palette = r
+                    .bytes(k * tp)?
+                    .chunks_exact(tp)
+                    .map(|b| c.get_tpixel(b))
+                    .collect();
                 if k <= 2 {
                     h * w.div_ceil(8)
                 } else {
@@ -209,11 +240,17 @@ impl TightDecoder {
             }
             FILTER_GRADIENT => {
                 if tp != 3 {
-                    return Err(DecodeError::Invalid("Tight gradient filter needs 24-bit TPIXELs".into()));
+                    return Err(DecodeError::Invalid(
+                        "Tight gradient filter needs 24-bit TPIXELs".into(),
+                    ));
                 }
                 n * 3
             }
-            f => return Err(DecodeError::Invalid(format!("Tight filter {f} is not defined"))),
+            f => {
+                return Err(DecodeError::Invalid(format!(
+                    "Tight filter {f} is not defined"
+                )))
+            }
         };
         let data: Vec<u8> = if len < MIN_TO_COMPRESS {
             let d = r.bytes(len)?.to_vec();
@@ -227,16 +264,18 @@ impl TightDecoder {
             z.inflate(packed, len)?
         };
         if data.len() != len {
-            return Err(DecodeError::Invalid(format!("Tight data is {} bytes, expected {len}", data.len())));
+            return Err(DecodeError::Invalid(format!(
+                "Tight data is {} bytes, expected {len}",
+                data.len()
+            )));
         }
         let px = match filter {
             FILTER_COPY => data.chunks_exact(tp).map(|b| c.get_tpixel(b)).collect(),
             FILTER_PALETTE => {
                 let pick = |i: usize| {
-                    palette
-                        .get(i)
-                        .copied()
-                        .ok_or_else(|| DecodeError::Invalid("Tight palette index out of range".into()))
+                    palette.get(i).copied().ok_or_else(|| {
+                        DecodeError::Invalid("Tight palette index out of range".into())
+                    })
                 };
                 let mut px = Vec::with_capacity(n);
                 if palette.len() <= 2 {

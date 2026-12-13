@@ -1,170 +1,63 @@
-# Continuum Wire Protocol
+# Transport notes
 
-## Transport Layer
+The wire protocol is under active development. `src/continuum-transport/src`
+and its tests are authoritative; this document is a guide, not a stable
+protocol specification.
 
-- **Protocol**: QUIC (quinn 0.25 + rustls 0.23)
-- **ALPN**: `"apq-2"` (must match on both sides)
-- **Certificate**: Self-signed via rcgen, persisted to disk
-- **Trust**: TOFU (Trust-On-First-Use) fingerprint pinning on client
+## Main QUIC transport
 
-### Transport Tuning
+- QUIC implementation: `quinn` 0.11 with rustls 0.23.
+- ALPN: `apq-2`.
+- Client and server use self-signed TLS certificates; see [Security](SECURITY.md).
+- A bidirectional stream begins with a four-byte big-endian `u32` stream type.
 
-| Parameter | Value |
-|-----------|-------|
-| Max concurrent bidi streams | 128 |
-| Max concurrent uni streams | 64 |
-| Datagram receive buffer | 1 MB |
-| Keep-alive interval | 10s |
-| Max idle timeout | 30s |
+Current IDs are declared by `ApqStreamType` in
+`src/continuum-transport/src/types.rs`:
 
-## Stream Types
+| ID | Name | Current use |
+| ---: | --- | --- |
+| 1 | Media | Host-to-client frame stream |
+| 2 | Intent | Pairing and session messages |
+| 3 | Clipboard | Clipboard message handler |
+| 4 | FileTransfer | File-transfer message handler |
+| 5 | Audio | Optional feature; current server handler is a no-op |
+| 6 | Debug | Paired debug tunnel |
 
-Every bidirectional stream starts with a 4-byte big-endian `u32` header:
+The numeric mapping and payloads are not a stability promise. Update code,
+tests, and this note together when they change.
 
-| Value | Type | Direction | Lifecycle |
-|-------|------|-----------|-----------|
-| 1 | Media | Server → Client | Long-lived |
-| 2 | Intent | Client → Server | Per-message |
-| 3 | Clipboard | Bidirectional | Per-message |
-| 4 | FileTransfer | Bidirectional | Per-transfer |
-| 5 | Audio | Server → Client | Long-lived |
+## Media frames
 
-## Media Stream
+The server sends each frame as:
 
-Server pushes frames continuously. Each frame:
-
-```
-[u32 sem_len]       Length of FrameSemantics JSON
-[bytes sem_json]     FrameSemantics as JSON
-[u32 frame_len]     Length of JPEG payload
-[bytes jpeg_data]   JPEG-encoded frame
+```text
+[u32 semantics_length, big-endian]
+[FrameSemantics JSON]
+[u32 payload_length, big-endian]
+[frame payload]
 ```
 
-### FrameSemantics
+The media payload is passed through `E2EEncryptor` when the session has a shared
+secret. `FrameSemantics` is defined in `types.rs`. The current capture and
+encoding paths should not be assumed to provide a target FPS or hardware codec
+without measurement on the target machine.
 
-```json
-{
-  "content_type": "image/jpeg",
-  "width": 1920,
-  "height": 1080,
-  "quality": 85,
-  "frame_number": 42,
-  "timestamp": "2026-07-07T12:00:00Z",
-  "is_keyframe": true,
-  "monitor_id": 0,
-  "encode_time_us": 5000
-}
-```
+## Intent messages
 
-### Adaptive Behavior
+Intent streams use the same four-byte type prefix, then a four-byte
+big-endian JSON payload length and serialized `IntentMessage`. The server
+rejects payloads larger than its configured hard limit. Pairing, input,
+heartbeat, monitor selection, and other message variants are defined in
+`types.rs`; not every variant implies a complete UI workflow.
 
-- Quality adjusts between 30-95 based on encode time
-- Frames with >98% similarity to previous frame are skipped (empty payload)
-- Keyframes sent every 30 frames or on >15% pixel change
-- Non-keyframe quality reduced to 70% of base quality
+## Separate QEMU/VNC transports
 
-## Intent Stream
+- The QMP sidecar is a local WebSocket API, normally on `127.0.0.1:8446`. It
+  has its own JSON messages and token authentication.
+- The `rfb` module implements an RFB 3.8 server over TCP. It is separate from
+  QUIC and has its own VNC authentication and encoding behavior.
+- The vendored `vnc-client` crate is used by the VNC capture path. It is not
+  the same as the Continuum GUI client.
 
-One message per stream, then `finish()`:
-
-```
-[u32 len]           Length of IntentMessage JSON
-[bytes json]        IntentMessage as JSON
-```
-
-### IntentMessage Types
-
-#### Pairing
-```json
-{
-  "type": "pairing",
-  "pairing_code": "continuum",
-  "client_name": "My Laptop",
-  "protocol_version": 2
-}
-```
-
-Response:
-```json
-{
-  "type": "pairing_result",
-  "accepted": true,
-  "message": "Pairing successful",
-  "session_token": "session-1",
-  "permissions": {
-    "can_view": true,
-    "can_control": true,
-    "can_clipboard": true,
-    "can_file_transfer": true,
-    "can_audio": true
-  }
-}
-```
-
-#### Input
-```json
-{
-  "type": "input",
-  "action": "key_press",
-  "x": null,
-  "y": null,
-  "button": null,
-  "key": "enter",
-  "modifiers": { "ctrl": false, "alt": false, "shift": false, "super_key": false },
-  "scroll_x": null,
-  "scroll_y": null,
-  "monitor_id": 0
-}
-```
-
-#### Heartbeat
-```json
-{
-  "type": "heartbeat",
-  "timestamp": "2026-07-07T12:00:00Z",
-  "sequence": 42
-}
-```
-
-Response:
-```json
-{
-  "type": "heartbeat_ack",
-  "timestamp": "2026-07-07T12:00:00Z",
-  "sequence": 42
-}
-```
-
-## Clipboard Stream
-
-```
-[u32 len]           Length of ClipboardData JSON
-[bytes json]        ClipboardData as JSON
-```
-
-### ClipboardData
-```json
-{
-  "content_type": "text/plain",
-  "data": [72, 101, 108, 108, 111],
-  "timestamp": "2026-07-07T12:00:00Z"
-}
-```
-
-## Error Handling
-
-IntentResponse::Error:
-```json
-{
-  "type": "error",
-  "code": 1002,
-  "message": "Not authorized for input control"
-}
-```
-
-Error codes:
-- 1001: Input injection failed
-- 1002: Not authorized
-- 1003: Rate limited
-- 1004: Invalid message format
-- 1005: Server full
+See the code-level protocol tests under
+`src/continuum-transport/tests/` for the executable details.

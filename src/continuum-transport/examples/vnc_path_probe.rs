@@ -31,7 +31,11 @@ async fn main() {
     let (source, fell_back) = CaptureSource::connect("omarchy", qmp(), 85, 1280, 800)
         .await
         .expect("connect");
-    println!("video source: {} ({:?})", source.name(), fell_back.is_some());
+    println!(
+        "video source: {} ({:?})",
+        source.name(),
+        fell_back.is_some()
+    );
 
     // Hop 1 is deliberately *not* measured before the server starts. A capture
     // consumes the single frame the VNC slot holds, and on a still desktop
@@ -42,7 +46,8 @@ async fn main() {
     // Real usage starts the server and then connects viewers, so that is the
     // order used here.
     let client = source.client();
-    let injector = Arc::new(QmpInputInjector::new("omarchy", client, None).with_guest_size(1280, 800));
+    let injector =
+        Arc::new(QmpInputInjector::new("omarchy", client, None).with_guest_size(1280, 800));
     let config = RfbServerConfig::secure("127.0.0.1:0".parse().unwrap(), "hunter2");
     let server = RfbServer::new(config, Arc::new(source), injector);
     let listener = server.bind().await.expect("bind");
@@ -55,8 +60,9 @@ async fn main() {
         let mut options = vnc_client::SessionOptions::default();
         options.handshake.security = vec![rfb_proto::types::SecurityType::VncAuth];
         options.handshake.password = Some(b"hunter2".to_vec());
-        let mut conn = vnc_client::net::Connection::connect(addr2, options, Duration::from_secs(10))
-            .expect("client connect");
+        let mut conn =
+            vnc_client::net::Connection::connect(addr2, options, Duration::from_secs(10))
+                .expect("client connect");
         // One painted update is enough. Asking for a second would block forever on a
         // still desktop, because RFB correctly sends nothing when nothing
         // changes.

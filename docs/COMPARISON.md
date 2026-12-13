@@ -1,3 +1,7 @@
+> **Historical comparison draft:** product, feature, and performance claims in
+> this document have not been independently revalidated. Do not use it as
+> current marketing or as evidence of Continuum capabilities.
+
 # Remote Desktop Software: Comprehensive Comparison
 
 ## Executive Summary

@@ -60,9 +60,11 @@ fn provider() -> Arc<CryptoProvider> {
 }
 
 /// Builds a TLS 1.3-only client configuration.
-pub fn client_config(verification: ServerVerification) -> Result<Arc<rustls::ClientConfig>, TlsError> {
-    let builder =
-        rustls::ClientConfig::builder_with_provider(provider()).with_protocol_versions(&[&rustls::version::TLS13])?;
+pub fn client_config(
+    verification: ServerVerification,
+) -> Result<Arc<rustls::ClientConfig>, TlsError> {
+    let builder = rustls::ClientConfig::builder_with_provider(provider())
+        .with_protocol_versions(&[&rustls::version::TLS13])?;
     let config = match verification {
         ServerVerification::CaPem(pem) => {
             let mut roots = RootCertStore::empty();
@@ -77,7 +79,9 @@ pub fn client_config(verification: ServerVerification) -> Result<Arc<rustls::Cli
             let found = rustls_native_certs::load_native_certs();
             let (added, _ignored) = roots.add_parsable_certificates(found.certs);
             if added == 0 {
-                return Err(TlsError::Certificate("no usable CA certificates in the system store".into()));
+                return Err(TlsError::Certificate(
+                    "no usable CA certificates in the system store".into(),
+                ));
             }
             builder.with_root_certificates(roots).with_no_client_auth()
         }
@@ -95,12 +99,16 @@ pub fn client_config(verification: ServerVerification) -> Result<Arc<rustls::Cli
 
 /// Builds a TLS 1.3-only server configuration from a PEM certificate chain
 /// (leaf first) and a PEM private key (PKCS#8, PKCS#1, or SEC1).
-pub fn server_config(cert_chain_pem: &[u8], key_pem: &[u8]) -> Result<Arc<rustls::ServerConfig>, TlsError> {
+pub fn server_config(
+    cert_chain_pem: &[u8],
+    key_pem: &[u8],
+) -> Result<Arc<rustls::ServerConfig>, TlsError> {
     let chain = parse_certs(cert_chain_pem)?;
     if chain.is_empty() {
         return Err(TlsError::Certificate("no certificate in PEM input".into()));
     }
-    let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(|e| TlsError::Certificate(format!("private key: {e}")))?;
+    let key = PrivateKeyDer::from_pem_slice(key_pem)
+        .map_err(|e| TlsError::Certificate(format!("private key: {e}")))?;
     let config = rustls::ServerConfig::builder_with_provider(provider())
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
@@ -125,7 +133,10 @@ struct FingerprintVerifier {
 
 impl FingerprintVerifier {
     fn new(pin: Option<[u8; 32]>) -> Self {
-        FingerprintVerifier { pin, algorithms: provider::default_provider().signature_verification_algorithms }
+        FingerprintVerifier {
+            pin,
+            algorithms: provider::default_provider().signature_verification_algorithms,
+        }
     }
 }
 
@@ -140,10 +151,14 @@ impl ServerCertVerifier for FingerprintVerifier {
     ) -> Result<ServerCertVerified, rustls::Error> {
         match self.pin {
             None => Ok(ServerCertVerified::assertion()),
-            Some(pin) if rfb_proto::auth::constant_time_eq(&fingerprint_sha256(end_entity), &pin) => {
+            Some(pin)
+                if rfb_proto::auth::constant_time_eq(&fingerprint_sha256(end_entity), &pin) =>
+            {
                 Ok(ServerCertVerified::assertion())
             }
-            Some(_) => Err(rustls::Error::InvalidCertificate(CertificateError::ApplicationVerificationFailure)),
+            Some(_) => Err(rustls::Error::InvalidCertificate(
+                CertificateError::ApplicationVerificationFailure,
+            )),
         }
     }
 
@@ -154,7 +169,9 @@ impl ServerCertVerifier for FingerprintVerifier {
         _dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
         // Unreachable: every config here is TLS 1.3 only.
-        Err(rustls::Error::PeerIncompatible(rustls::PeerIncompatible::Tls12NotOffered))
+        Err(rustls::Error::PeerIncompatible(
+            rustls::PeerIncompatible::Tls12NotOffered,
+        ))
     }
 
     fn verify_tls13_signature(

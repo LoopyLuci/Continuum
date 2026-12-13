@@ -1,7 +1,9 @@
-pub mod stun;
-pub mod ice;
 pub mod candidate;
+pub mod ice;
+pub mod stun;
 
-pub use stun::{StunMessage, StunAttribute, StunClass, StunMethod, MappedAddress};
+pub use candidate::{
+    CandidatePairState, IceCandidate, IceCandidatePair, IceCandidateType, Protocol,
+};
 pub use ice::{IceAgent, IceConfig, IceState};
-pub use candidate::{IceCandidate, IceCandidatePair, IceCandidateType, CandidatePairState, Protocol};
+pub use stun::{MappedAddress, StunAttribute, StunClass, StunMessage, StunMethod};

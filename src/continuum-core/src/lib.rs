@@ -9,15 +9,15 @@
 // Future goal: `#![no_std]` for embedded/UEFI clients.
 // Currently blocked by thiserror/serde std dependency.
 
+pub mod audio;
+pub mod capture;
+pub mod crypto;
+pub mod identity;
+pub mod input;
+pub mod pairing;
+pub mod protocol;
 pub mod transport;
 pub mod video;
-pub mod crypto;
-pub mod capture;
-pub mod audio;
-pub mod input;
-pub mod protocol;
-pub mod identity;
-pub mod pairing;
 
 /// Result type for Continuum operations.
 pub type ContinuumResult<T> = std::result::Result<T, ContinuumError>;

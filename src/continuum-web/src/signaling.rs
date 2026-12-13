@@ -88,16 +88,15 @@ impl SessionManager {
             created_at: Utc::now(),
         };
         self.sessions.write().await.insert(id.clone(), session);
-        self.by_pairing_code.write().await.insert(pairing_code, id.clone());
+        self.by_pairing_code
+            .write()
+            .await
+            .insert(pairing_code, id.clone());
         id
     }
 
     /// Join a session by pairing code
-    pub async fn join_session(
-        &self,
-        pairing_code: &str,
-        peer: PeerInfo,
-    ) -> Option<String> {
+    pub async fn join_session(&self, pairing_code: &str, peer: PeerInfo) -> Option<String> {
         let by_code = self.by_pairing_code.read().await;
         let session_id = by_code.get(pairing_code)?.clone();
         drop(by_code);
@@ -164,6 +163,12 @@ impl SessionManager {
     }
 }
 
+impl Default for SessionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Signaling server (placeholder for WebSocket integration)
 pub struct SignalingServer {
     session_manager: SessionManager,
@@ -179,6 +184,12 @@ impl SignalingServer {
     /// Get session manager
     pub fn session_manager(&self) -> &SessionManager {
         &self.session_manager
+    }
+}
+
+impl Default for SignalingServer {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

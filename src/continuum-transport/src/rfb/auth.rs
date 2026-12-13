@@ -164,7 +164,10 @@ impl VncPassword {
     ///
     /// Used by tests and by the integration-test client, which needs to answer
     /// a challenge rather than check one.
-    pub fn response_for(password: &str, challenge: &[u8; CHALLENGE_LEN]) -> Result<[u8; RESPONSE_LEN], PasswordError> {
+    pub fn response_for(
+        password: &str,
+        challenge: &[u8; CHALLENGE_LEN],
+    ) -> Result<[u8; RESPONSE_LEN], PasswordError> {
         Ok(Self::new(password)?.response(challenge))
     }
 }
@@ -208,13 +211,7 @@ mod tests {
     fn password_rejects_empty_and_overlong_input() {
         assert_eq!(VncPassword::new("").unwrap_err(), PasswordError::Empty);
         let err = VncPassword::new("123456789").unwrap_err();
-        assert_eq!(
-            err,
-            PasswordError::TooLong {
-                len: 9,
-                limit: 8
-            }
-        );
+        assert_eq!(err, PasswordError::TooLong { len: 9, limit: 8 });
         // Exactly eight is fine, and nine is not: the boundary is the point.
         assert!(VncPassword::new("12345678").is_ok());
     }
@@ -262,7 +259,11 @@ mod tests {
         assert_ne!(&response[..8], &response[8..]);
 
         let repeated = password.response(&[0x42; 16]);
-        assert_eq!(&repeated[..8], &repeated[8..], "identical blocks encrypt identically");
+        assert_eq!(
+            &repeated[..8],
+            &repeated[8..],
+            "identical blocks encrypt identically"
+        );
     }
 
     #[test]
@@ -277,7 +278,10 @@ mod tests {
         for i in 0..RESPONSE_LEN {
             let mut wrong = response;
             wrong[i] ^= 0x01;
-            assert!(!password.verify(&challenge, &wrong), "bit flip in byte {i} was accepted");
+            assert!(
+                !password.verify(&challenge, &wrong),
+                "bit flip in byte {i} was accepted"
+            );
         }
         for short in [0usize, 1, 8, 15] {
             assert!(
@@ -303,7 +307,10 @@ mod tests {
         let password = VncPassword::new("secret1").unwrap();
         let a = password.response(&generate_challenge());
         let b = password.response(&generate_challenge());
-        assert_ne!(a, b, "a replayed response must not verify against a fresh challenge");
+        assert_ne!(
+            a, b,
+            "a replayed response must not verify against a fresh challenge"
+        );
     }
 
     #[test]
@@ -323,11 +330,20 @@ mod tests {
         let password = VncPassword::new("sesame").unwrap();
         let debug = format!("{password:?}");
         assert!(debug.contains("redacted"), "got {debug}");
-        assert!(!debug.contains("cea6ce86"), "the key leaked into Debug: {debug}");
+        assert!(
+            !debug.contains("cea6ce86"),
+            "the key leaked into Debug: {debug}"
+        );
 
         let display = password.to_string();
-        assert!(!display.contains("sesame"), "the password leaked into Display: {display}");
-        assert!(!display.contains("cea6ce86"), "the key leaked into Display: {display}");
+        assert!(
+            !display.contains("sesame"),
+            "the password leaked into Display: {display}"
+        );
+        assert!(
+            !display.contains("cea6ce86"),
+            "the key leaked into Display: {display}"
+        );
         assert_eq!(display, "VncPassword(<redacted>)");
     }
 }

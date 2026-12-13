@@ -139,9 +139,18 @@ impl CaptureSource {
                 .with_format(quality, width, height),
         );
         match VncCaptureBackend::connect(vm_name, rfb_addr, quality, width, height) {
-            Ok(vnc) => Ok((Self { input, video: VideoSource::Vnc(vnc) }, None)),
+            Ok(vnc) => Ok((
+                Self {
+                    input,
+                    video: VideoSource::Vnc(vnc),
+                },
+                None,
+            )),
             Err(e) => Ok((
-                Self { input, video: VideoSource::Qmp },
+                Self {
+                    input,
+                    video: VideoSource::Qmp,
+                },
                 Some(fallback_reason(vm_name, &rfb_addr, &e.to_string())),
             )),
         }
@@ -207,7 +216,10 @@ impl CaptureSource {
     /// As [`CaptureSource::with_qmp`], for a caller that already shares one
     /// QMP backend between consumers.
     pub fn with_shared_qmp(input: Arc<QmpCaptureBackend>) -> Self {
-        Self { input, video: VideoSource::Qmp }
+        Self {
+            input,
+            video: VideoSource::Qmp,
+        }
     }
 
     /// The QMP client input events are injected through.

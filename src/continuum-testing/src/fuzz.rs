@@ -1,5 +1,5 @@
-use rand::SeedableRng;
 use rand::Rng;
+use rand::SeedableRng;
 use std::time::{Duration, Instant};
 
 /// Fuzz harness for protocol testing

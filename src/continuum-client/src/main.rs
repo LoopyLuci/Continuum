@@ -10,6 +10,7 @@ mod debug_api;
 mod input;
 mod rendering;
 mod settings;
+mod transferd;
 mod widgets;
 mod wizard;
 

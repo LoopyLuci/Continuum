@@ -50,7 +50,12 @@ fn round_trips(pixels: &[u32], width: u16, height: u16) -> bool {
     let mut payload = Vec::new();
     encode_hextile(width, height, pixels, &mut payload);
     let mut decoded = vnc_client::framebuffer::Framebuffer::new(width, height);
-    let rect = vnc_client::framebuffer::Rect { x: 0, y: 0, width, height };
+    let rect = vnc_client::framebuffer::Rect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    };
     if vnc_client::classic::decode_hextile(
         rect,
         &payload,
@@ -142,7 +147,12 @@ fn rre_per_pixel_encoding_costs_far_more_than_run_length() {
     let mut mine = Vec::new();
     fb.write_rre_payload(
         &mut mine,
-        &ChangedRegion { x: 0, y: 0, width, height },
+        &ChangedRegion {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        },
         &Cpf::BGRX32,
     );
     let mut theirs = Vec::new();
@@ -216,19 +226,23 @@ fn continuum_hextile_handles_the_cases_rfb_proto_cannot() {
         let mut payload = Vec::new();
         fb.write_hextile_payload(
             &mut payload,
-            &ChangedRegion { x: 0, y: 0, width, height },
+            &ChangedRegion {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            },
             &Cpf::BGRX32,
         );
         let mut decoded = vnc_client::framebuffer::Framebuffer::new(width, height);
-        let rect = vnc_client::framebuffer::Rect { x: 0, y: 0, width, height };
-        vnc_client::classic::decode_hextile(
-            rect,
-            &payload,
-            &apf,
-            &[],
-            &mut decoded,
-        )
-        .expect("vnc-client should accept Continuum's Hextile");
+        let rect = vnc_client::framebuffer::Rect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        };
+        vnc_client::classic::decode_hextile(rect, &payload, &apf, &[], &mut decoded)
+            .expect("vnc-client should accept Continuum's Hextile");
         let got: Vec<u32> = decoded.pixels().to_vec();
         assert_eq!(
             got, expected,

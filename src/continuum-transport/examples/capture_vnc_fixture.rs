@@ -71,18 +71,25 @@ struct Rect {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let addr = args.first().cloned().unwrap_or_else(|| "127.0.0.1:6000".into());
+    let addr = args
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "127.0.0.1:6000".into());
     let wanted: i32 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(5);
-    let bin_out = args.get(2).cloned().unwrap_or_else(|| {
-        format!("src/continuum-transport/tests/fixtures/qemu_{wanted}.bin")
-    });
-    let txt_out = args.get(3).cloned().unwrap_or_else(|| {
-        format!("src/continuum-transport/tests/fixtures/qemu_{wanted}.txt")
-    });
-    let name = ["Hextile", "CopyRect", "RRE", "?", "?", "Hextile", "?", "Tight"]
-        .get(wanted as usize)
-        .copied()
-        .unwrap_or("unknown");
+    let bin_out = args
+        .get(2)
+        .cloned()
+        .unwrap_or_else(|| format!("src/continuum-transport/tests/fixtures/qemu_{wanted}.bin"));
+    let txt_out = args
+        .get(3)
+        .cloned()
+        .unwrap_or_else(|| format!("src/continuum-transport/tests/fixtures/qemu_{wanted}.txt"));
+    let name = [
+        "Hextile", "CopyRect", "RRE", "?", "?", "Hextile", "?", "Tight",
+    ]
+    .get(wanted as usize)
+    .copied()
+    .unwrap_or("unknown");
 
     // ── Recording proxy in front of the real server ────────────────────────
     let (proxy_addr, recorded) = start_recorder(&addr);
@@ -110,7 +117,8 @@ fn main() {
 
     let mut session = Session::new(opts);
     let mut sock = TcpStream::connect(proxy_addr).expect("connect to the recorder");
-    sock.set_read_timeout(Some(Duration::from_millis(250))).unwrap();
+    sock.set_read_timeout(Some(Duration::from_millis(250)))
+        .unwrap();
     println!("advertising encodings {wanted} (leading), then 0 (Raw, mandatory)");
 
     let mut desktop_name = String::new();
@@ -129,7 +137,12 @@ fn main() {
             Ok(n) => match session.receive(&buf[..n]) {
                 Ok(events) => {
                     for e in events {
-                        if let Event::Connected { width, height, name: n } = e {
+                        if let Event::Connected {
+                            width,
+                            height,
+                            name: n,
+                        } = e
+                        {
                             desktop_name = n;
                             println!("connected: {desktop_name:?} {width}x{height}");
                             server_pf = *session.pixel_format();
@@ -151,7 +164,10 @@ fn main() {
         session.rect_count(ProtoEncoding::Rre),
         session.rect_count(ProtoEncoding::Tight),
     );
-    println!("rect counts: hextile={} raw={} rre={} tight={}", counts.0, counts.1, counts.2, counts.3);
+    println!(
+        "rect counts: hextile={} raw={} rre={} tight={}",
+        counts.0, counts.1, counts.2, counts.3
+    );
     if session.rect_count(encoding(wanted)) == 0 {
         panic!("the server sent no encoding-{wanted} rectangle within {CAPTURE_DEADLINE:?}");
     }
@@ -172,7 +188,14 @@ fn main() {
 
     // The recorded bytes must decode to exactly the picture aurora's client
     // built. If they did not, the fixture would be recording the wrong span.
-    verify_replay(&rects, wanted, &server_pf, screen_w, screen_h, &expected_pixels);
+    verify_replay(
+        &rects,
+        wanted,
+        &server_pf,
+        screen_w,
+        screen_h,
+        &expected_pixels,
+    );
 
     // ── Write the fixture ──────────────────────────────────────────────────
     let mut blob = Vec::new();
@@ -194,7 +217,11 @@ fn main() {
     }
     std::fs::write(&bin_out, &blob).expect("write the fixture");
     let total: usize = rects.iter().map(|r| r.payload.len()).sum();
-    println!("\ncaptured {} {name} rectangle(s), {total} payload bytes, {} file bytes", rects.len(), blob.len());
+    println!(
+        "\ncaptured {} {name} rectangle(s), {total} payload bytes, {} file bytes",
+        rects.len(),
+        blob.len()
+    );
     println!("wrote {bin_out}");
 
     let doc = format!(
@@ -321,8 +348,12 @@ fn start_recorder(target: &str) -> (SocketAddr, Arc<Mutex<Vec<u8>>>) {
     let target = target.to_string();
 
     std::thread::spawn(move || {
-        let Ok((mut client, _)) = listener.accept() else { return };
-        let Ok(mut upstream) = TcpStream::connect(target) else { return };
+        let Ok((mut client, _)) = listener.accept() else {
+            return;
+        };
+        let Ok(mut upstream) = TcpStream::connect(target) else {
+            return;
+        };
         client.set_nodelay(true).ok();
         upstream.set_nodelay(true).ok();
 
@@ -437,7 +468,14 @@ fn parse_server_stream(
                         }
                         e if e == wanted => {
                             let payload = cut_payload(&mut c, encoding, w, h, pf)?;
-                            rects.push(Rect { encoding, x, y, width: w, height: h, payload });
+                            rects.push(Rect {
+                                encoding,
+                                x,
+                                y,
+                                width: w,
+                                height: h,
+                                payload,
+                            });
                         }
                         // Pseudo-encodings with no payload this tool understands.
                         -223 | -308 | -312 => {}
@@ -519,9 +557,20 @@ fn verify_replay(
     let mut fb = AuroraFb::new(screen_w, screen_h);
     let mut decoder = TightDecoder::default();
     for r in rects {
-        assert_eq!(r.encoding, encoding, "a rectangle of another encoding slipped in");
-        let rect = AuroraRect { x: r.x, y: r.y, width: r.width, height: r.height };
-        assert!(!r.payload.is_empty(), "a captured rectangle had an empty payload");
+        assert_eq!(
+            r.encoding, encoding,
+            "a rectangle of another encoding slipped in"
+        );
+        let rect = AuroraRect {
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+        };
+        assert!(
+            !r.payload.is_empty(),
+            "a captured rectangle had an empty payload"
+        );
         match encoding {
             5 => classic::decode_hextile(rect, &r.payload, pf, &[], &mut fb)
                 .unwrap_or_else(|e| panic!("the captured Hextile rectangle did not decode: {e}")),
@@ -538,6 +587,3 @@ fn verify_replay(
          the capture cut the wrong span and must not be checked in"
     );
 }
-
-
-
