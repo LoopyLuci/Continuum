@@ -1,0 +1,4 @@
+-keep class com.continuum.data.model.** { *; }
+-keep class com.continuum.data.auth.PairingTokenVerifier { *; }
+-keep class com.continuum.ui.MainActivity { *; }
+-keep class com.continuum.ContinuumApp { *; }

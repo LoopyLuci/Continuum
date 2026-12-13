@@ -1,0 +1,22 @@
+Categories: Network
+License: MIT
+AuthorName: Continuum contributors
+WebSite: https://github.com/LoopyLuci/Continuum
+SourceCode: https://github.com/LoopyLuci/Continuum
+IssueTracker: https://github.com/LoopyLuci/Continuum/issues
+Repo: https://github.com/LoopyLuci/Continuum
+Summary: Mobile client for Continuum remote desktop (pairing, remote view, input, clipboard, address book, history, settings).
+Description:
+  Android client mirroring the Continuum desktop GUI: pair/connect to a host,
+  remote view with input injection, clipboard sync, address book, connection
+  history and settings (General/Network/Video/Security). Built with Kotlin,
+  Jetpack Compose and Clean Architecture. FOSS; built from source by F-Droid.
+AutoUpdateMode: versionCode
+UpdateCheckMode: static
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: HEAD
+    subdir: mobile/android
+    gradle: :app:assembleRelease
+    builddir: mobile/android

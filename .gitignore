@@ -26,3 +26,10 @@ inst2-err.txt
 # OS
 .DS_Store
 Thumbs.db
+# --- Android (Continuum mobile) build/secrets ---
+mobile/android/local.properties
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/keystore/
+mobile/android/captures/
